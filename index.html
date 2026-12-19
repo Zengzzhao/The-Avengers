@@ -54,6 +54,8 @@
     }
     .settings button:hover { background: #152534bd }
     #quality { gap: 10px; font-size: 13px; padding: 0 14px }
+    #sound { padding: 0 12px; font-size: 13px }
+    @media (max-width: 620px) { .brand span, .brand strong { display:none } }
     #full { display: grid; place-content: center; width: 39px }
     .menu {
       position: absolute;
@@ -128,7 +130,10 @@
       text-shadow: 0 2px 5px #000, 0 0 12px #001221;
       background: radial-gradient(ellipse at center, transparent 54%, #01101e49);
     }
-    #damage { position: absolute; inset: 0; background: radial-gradient(ellipse, transparent 43%, #fc361780); opacity: 0 }
+    #damage { position: absolute; inset: 0; background:
+      radial-gradient(ellipse at var(--impact,50% 50%),#ff534b9c,transparent 44%),
+      radial-gradient(ellipse,transparent 34%,#8e020634 55%,#be040bf2 88%);
+      box-shadow: inset 0 0 8vw #df100ac7; opacity: 0; pointer-events:none }
     .mission, #stats, #skills, #heading { position: absolute }
     .mission { left: var(--pad); top: var(--pad); gap: 12px; font-weight: 600; letter-spacing: .11em }
     .mission svg { color: var(--ice); width: 2.6em; filter: drop-shadow(0 1px 6px #011b31) }
@@ -221,7 +226,7 @@
       <svg viewBox="0 0 48 44"><use href="#reactor"/></svg>
       <div>曼哈顿防御行动<small>已击败 <b id="kills">0 / 20</b></small></div>
     </div>
-    <div id="heading">Shift 加速　 Ctrl 下降　 Esc 暂停</div>
+    <div id="heading">Shift 加速　 Ctrl 下降　 <span id="muteHint">M 静音</span>　 Esc 暂停</div>
     <div id="msg" role="status"></div>
     <svg id="cross" width="52" height="52" viewBox="0 0 52 52" fill="none" stroke="#c3f7ff" stroke-width="1.6">
       <circle cx="26" cy="26" r="11" stroke-opacity=".75" stroke-dasharray="12.3 5" stroke-dashoffset="-2.5"/>
@@ -254,6 +259,7 @@
         <span>MARK 50</span>
       </div>
       <div class="settings">
+        <button id="sound" title="切换声音 (M)" aria-pressed="true">声音 开</button>
         <button id="quality" title="切换画质" aria-pressed="true" disabled>
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
             <path d="M1 6 10 1 19 6 10 11Z M1 10 10 15 19 10M1 14 10 19 19 14"/>
@@ -307,12 +313,23 @@
 
   <!-- 同版本本地构建支持直接双击运行。单独复制 HTML 时仍可使用原来的 CDN。 -->
   <script src="./vendor/three.r170.min.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/city.js"></script>
+  <script src="./js/destruction.js"></script>
+  <script src="./js/invaders.js"></script>
   <script>
   'use strict';
   const $ = id => document.getElementById(id);
 
   async function boot() {
-    const T = window.THREE || await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js');
+    const T = window.THREE;
+    const audio = createCombatAudio();
+    $('sound').onclick=()=>{
+      const muted=audio.toggle();
+      $('sound').textContent=muted?'声音 关':'声音 开';
+      $('sound').setAttribute('aria-pressed',String(!muted));
+      $('muteHint').textContent=muted?'M 开声':'M 静音';
+    };
     const scene = new T.Scene();
     const camera = new T.PerspectiveCamera(58, innerWidth / innerHeight, .09, 1550);
     const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -423,7 +440,9 @@
     const fill = new T.DirectionalLight(0xcce5ff, 1);
     fill.position.set(5, 6, 3);
     scene.add(fill, new T.HemisphereLight(0xb9d6f4, 0x867586, 1.11));
-    scene.fog = new T.FogExp2(0x8598b3, .0029);
+    const daylight=vec(.28,.72,-.81).normalize();
+    scene.fog = new T.FogExp2(0xacb8c7,.0039);
+    cityAtmosphere(T,daylight);
 
     // 预先生成平铺的分形噪声，云层和远处的薄雾只需几次纹理采样。
     function cloudNoise() {
@@ -509,9 +528,10 @@
     }
 
     // 相同材质的静态街景合批，不为每条标线、窗框或灯杆单独绘制。
-    const batches = new Map();
+    const batches = new Map(), buildings=[], vehicles=[];
+    let owner=null;
     const placement = new T.Object3D(), tint = new T.Color();
-    function place(m, x, y, z, w, h, d, color = 0xffffff, geometry = cube, angle = 0) {
+    function place(m, x, y, z, w, h, d, color = 0xffffff, geometry = cube, angle = 0, object = owner) {
       if (!batches.has(m)) batches.set(m, new Map());
       const kinds = batches.get(m);
       if (!kinds.has(geometry)) kinds.set(geometry, []);
@@ -519,16 +539,26 @@
       placement.rotation.set(0, angle, 0);
       placement.scale.set(w, h, d);
       placement.updateMatrix();
-      kinds.get(geometry).push([placement.matrix.clone(), color]);
+      const entry=[placement.matrix.clone(),color];
+      if (object) {
+        entry.push(placement.matrix.clone());
+        object.parts.push(entry);
+      }
+      kinds.get(geometry).push(entry);
     }
 
 
     const nearbyBatches=[];
     function fillInstances(batch,entries,inRange) {
       let i=0;
-      for (const [matrix,color] of entries) {
+      for (const entry of entries) {
+        const [matrix,color]=entry;
+        entry.batch=batch;
+        entry.slot=-1;
+        if (entry.removed) continue;
         const e=matrix.elements;
         if (inRange && !inRange(e[12],e[13],e[14])) continue;
+        entry.slot=i;
         batch.setMatrixAt(i,matrix);
         batch.setColorAt(i,tint.set(color));
         i++;
@@ -545,7 +575,7 @@
         for (const entry of entries) {
           const a=entry[0].elements;
           const largest=max(abs(a[0]),abs(a[5]),abs(a[10]),abs(a[2]),abs(a[8]));
-          const detail=a[13]<8 && m!==sidewalk || largest<9;
+          const detail=(a[13]<8 && m!==sidewalk) || largest<9;
           (detail?nearby:permanent).push(entry);
         }
         for (const data of [permanent,nearby]) {
@@ -629,10 +659,22 @@
       ctx.putImageData(pixels,0,0);
     });
     asphalt.repeat.set(40,40);
-    const street = standard(0xffffff, .16, .58, { map: asphalt });
+    const street = standard(0xffffff,.16,.72,{map:asphalt,envMap:reflection,envMapIntensity:.42});
+    const roadLoader=new T.TextureLoader();
+    for(const [key,name] of [['normalMap','nor_gl'],['roughnessMap','rough']]) {
+      roadLoader.load('./assets/asphalt-'+name+'.jpg',map=>{
+        map.wrapS=map.wrapT=T.RepeatWrapping;
+        map.repeat.set(240,240);
+        map.anisotropy=4;
+        street[key]=map;
+        street.needsUpdate=true;
+      });
+    }
+    street.normalScale.set(.42,.42);
     const ground = mesh(sceneRoot, new T.PlaneGeometry(1920,1920), street);
     ground.rotation.x = -PI/2;
     ground.castShadow = false;
+    const reflectStreet=streetReflections({T,renderer,scene,camera,ground,street});
 
     const pavement = texture(512, 512, (ctx, w) => {
       ctx.fillStyle = '#626874';
@@ -708,7 +750,14 @@
       place(trim,x+side*.59,4.35,z,1.66,.43,.1,0x163732);
     }
     const bulb = new T.CircleGeometry(1,12);
-    const foliage = new T.IcosahedronGeometry(1,0);
+    const foliage = new T.IcosahedronGeometry(1,1);
+    const leaves=foliage.attributes.position;
+    for(let i=0;i<leaves.count;i++) {
+      const v=vec().fromBufferAttribute(leaves,i);
+      v.multiplyScalar(1+.18*sin(v.x*23+v.y*7+v.z*34));
+      leaves.setXYZ(i,v.x,v.y,v.z);
+    }
+    foliage.computeVertexNormals();
     function tree(x,z) {
       const height=2.7+random()*1.3;
       place(trim,x,height*.5,z,.13,height,.13,0x563932,pole);
@@ -831,7 +880,9 @@
       emissiveMap.colorSpace = T.SRGBColorSpace;
       emissiveMap.anisotropy = map.anisotropy;
       return {
-        material: new T.MeshLambertMaterial({
+        material: new T.MeshStandardMaterial({
+          envMap:reflection,envMapIntensity:(style===0||style===2) ? .58 : .18,
+          metalness:(style===0||style===2) ? .47 : .08,roughness:(style===0||style===2) ? .27 : .67,
           map, emissiveMap, emissive: 0xffffff, emissiveIntensity: .8, vertexColors: true
         }),
         positions: [], uvs: [], colors: [], indices: []
@@ -893,6 +944,7 @@
     const walls = [0,1,2,3,4,5].map(facade);
     function tower(x, z, width, depth, bottom, height, style, color=0xffffff) {
       const { positions, uvs, colors, indices } = walls[style];
+      if (owner) owner.walls.push({wall:walls[style],start:positions.length/3,end:positions.length/3+16});
       const w = width/2, d = depth/2, y = bottom + height;
       const corners = [[x-w,z+d],[x+w,z+d],[x+w,z-d],[x-w,z-d]];
       for (let i=0; i<4; i++) {
@@ -921,6 +973,10 @@
         g.setAttribute('uv',new T.Float32BufferAttribute(wall.uvs,2));
         g.setIndex(wall.indices);
         g.computeVertexNormals();
+        wall.position=g.attributes.position;
+        wall.base=wall.position.array.slice();
+        wall.uv=g.attributes.uv;
+        wall.originalUV=wall.uv.array.slice();
         wall.material.shadowSide = T.DoubleSide;
         mesh(sceneRoot, g, wall.material);
         wall.positions = wall.uvs = wall.colors = wall.indices = null;
@@ -928,6 +984,13 @@
     }
 
     const blocks = [];
+    function addBlock(object,w,d,h) {
+      const {x,z}=object;
+      const box=new T.Box3(vec(x-w,0,z-d),vec(x+w,h,z+d));
+      const b={x,z,w,d,h,height:h,owner:object,box};
+      object.bounds.push(b);
+      blocks.push(b);
+    }
     const roofTank = new T.ConeGeometry(1,1,10);
     function building(x,z,style,height) {
       const width = 24 + Math.floor(random()*4)*2, depth = 26 + Math.floor(random()*3)*2;
@@ -946,10 +1009,10 @@
         }
       }
       // 保留楼顶实际轮廓，飞行时可以掠过楼体和退台。
-      blocks.push({x,z,w,d,h:height+.3});
+      addBlock(owner,w,d,height+.3);
       if (roofY>height) {
-        blocks.push({x,z,w:w-2.5,d:d-2.5,h:height+10.5});
-        blocks.push({x,z,w:w-5,d:d-5,h:roofY+.3});
+        addBlock(owner,w-2.5,d-2.5,height+10.5);
+        addBlock(owner,w-5,d-5,roofY+.3);
       }
       const step=roofY>height ? 10 : 0;
       rooftop(x,z,roofY,width-step,depth-step);
@@ -996,7 +1059,11 @@
       const style = near ? (x<0 ? 1 : 2) : Math.floor(random()*5);
       let h = near ? (x<0 ? 24.6 : 38.2) : 21+Math.floor(random()*23)*3.4;
       if (abs(x)<=72 && z>=-120 && z<=72 && !near) h = min(h,55);
+      owner={x,z,hp:150,parts:[],walls:[],bounds:[]};
+      buildings.push(owner);
       building(x,z,style,h);
+      owner.height=owner.bounds[owner.bounds.length-1].height;
+      owner=null;
       if (abs(x)>180 || abs(z)>180) continue;
       for (const s of sides) {
         streetlight(x+16.42*s,z-10*s,s);
@@ -1035,6 +1102,7 @@
     }
     landmark(-24,-365,55);
     landmark(235,357,63);
+    await parkCars({T,place,reflection,addBlock,vehicles,texture});
     finishFacades();
     buildBatches();
 
@@ -1576,7 +1644,6 @@
     }
     addEventListener('resize', resize);
 
-    const daylight=vec(.28,.72,-.81).normalize();
     function updateLight() {
       const size = menu ? 1.68 : 47;
       const target = sun.target.position.copy(hero.position);
@@ -1635,6 +1702,7 @@
       updateLight();
       updateDetail();
       if (!menu) updateContacts();
+      reflectStreet(high && !menu);
       renderer.render(scene,camera);
       redraw=false;
     }
@@ -1648,49 +1716,23 @@
     let beamCd=0, missileCd=0, damageFlash=0, hitFlash=0;
     const BEAM_DELAY=7, MISSILE_DELAY=10;
     const pressed=new Set();
-    const enemyMetal=paint(0x565373), enemyEdge=paint(0x9385a8);
-    const enemyDark=paint(0x2a223e);
-    panels.add(enemyMetal).add(enemyEdge).add(enemyDark);
-
-    function enemyModel(air) {
-      const g=new T.Group();
-      shell(g,enemyDark,[[.73,.21,.15],[1.17,.295,.198],[1.56,.395,.245],[1.69,.25,.18]],.66,10);
-      shell(g,enemyMetal,[[1.55,.137,.152],[1.83,.224,.225],[2.02,.169,.193],[2.15,.044,.102,-.086]],.72,10);
-      plate(g,enemyDark,mirror([[0,1.985,.22],[.214,1.945,.151],[.19,1.792,.18],[0,1.72,.257]]));
-      plate(g,purple,mirror([[0,1.914,.252],[.174,1.947,.184],[.156,1.872,.216],[0,1.853,.268]]));
-      plate(g,purple,[[0,1.45,.285],[.1,1.33,.28],[0,1.16,.264],[-.1,1.33,.28]]);
-      for (const s of sides) {
-        plate(g,enemyMetal,[[.021,1.53,.245],[.463,1.667,.16],[.391,1.31,.225],[.136,1.178,.252]],s);
-        plate(g,enemyEdge,[[.18,1.526,.262],[.336,1.83,.186],[.632,1.7,.086],[.546,1.44,.191]],s);
-        strut(g,enemyDark,[s*.39,1.563,0],[s*.553,.841,.118],.115);
-        strut(g,enemyMetal,[s*.52,1.255,.07],[s*.566,.735,.176],.147);
-        box(g,purple,s*.568,.94,.309,.054,.222,.032);
-        strut(g,enemyMetal,[s*.135,.95,0],[s*.205,.43,0],.145);
-        strut(g,enemyDark,[s*.205,.47,0],[s*.233,.08,0],.129);
-        box(g,enemyMetal,s*.235,.108,.067,.235,.203,.383);
-      }
-      if (air) {
-        scaled(g,pole,enemyMetal,0,-.038,0,1.05,.136,.68);
-        scaled(g,pole,purple,0,-.112,0,.927,.058,.57);
-        scaled(g,pole,enemyDark,0,-.17,0,.73,.08,.49);
-        glow(g,0xb338ff,0,-.28,0,2.75,1.08,.93);
-      }
-      glow(g,0xb339ff,0,1.902,.288,1.05,.54,.97);
-      glow(g,0x942dff,0,1.33,.313,.8,.8,.79);
-      bake(g);
-      return g;
-    }
-    const models=[enemyModel(false),enemyModel(true)];
+    const models=buildInvaders({T,paint,panels,group,shell,plate,oval,strut,glow,mirror,bake,purple,unlit});
+    const damage=createDamageSystem({
+      T,scene,blocks,objects:[...buildings,...vehicles],curb,impact,audio,hero,texture,
+      refresh:()=>{detailCell=''}
+    });
     const spawns=[
-      [-5,-30],[.5,-26],[5.4,-18],[4,-43],[-4,-51],[17,4],[22,-5],[-15,-4],[-28,2],
-      [0,23],[5,34],[-3,42],[40,-5],[46,-23],[-49,-22],[-28,-47],[30,-49],[48,29],[-45,32],[-3,-70]
+      [-4,-30],[.5,-26],[3.55,-18],[4,-43],[-4,-51],[17,4],[22,-5],[-15,-4],[-28,2],
+      [0,23],[5,34],[-3,42],[40,-5],[46,-23],[-49,-22],[-28,-47],[30,-49],[48,29],[0,-59],[-3,-70]
     ];
     spawns.forEach(([x,z],i)=>{
-      const air=i%3===0, g=models[Number(air)].clone();
+      const boss=i===18, air=i%3===0;
+      const g=boss?models.beast.g:(air?models.chariot:models.foot).clone();
       g.position.set(x,air?8+i%5:0,z);
       g.rotation.y=Math.atan2(-x,-z);
       scene.add(g);
-      enemies.push({g,air,hp:ENEMY_HP,t:random()*3,phase:random()*PI*2});
+      const legs=air?[]:[g.getObjectByName('left'),g.getObjectByName('right')];
+      enemies.push({g,air,boss,legs,hp:boss?400:ENEMY_HP,t:random()*3,phase:random()*PI*2});
     });
 
 
@@ -1698,7 +1740,13 @@
       return vec(-sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch));
     }
     const chest = () => hero.position.clone().add(vec(0,1.65,0));
-    const targetOf = enemy => enemy.g.position.clone().add(vec(0,1.19,0));
+    const targetOf = enemy => enemy.g.position.clone().add(vec(0,enemy.boss ? 0 : enemy.air ? .82 : 1.19,0));
+    // 巨兽各段用独立命中球，共享生命值。
+    function targets(e) {
+      if(!e.boss) return [targetOf(e)];
+      return [targetOf(e),...models.beast.joints.map(o=>
+        o.position.clone().applyQuaternion(e.g.quaternion).add(e.g.position))];
+    }
     function blocked(p,margin=0) {
       return blocks.some(b => abs(p.x-b.x)<b.w+margin && abs(p.z-b.z)<b.d+margin && p.y<b.h);
     }
@@ -1706,12 +1754,13 @@
     // 从屏幕准星选取瞄准点，再由实际炮口发射，避免肩后视角造成的近距离偏差。
     function aim(origin) {
       const view=direction(), ray=new T.Ray(camera.position,view);
-      let distance=90;
+      let distance=damage.trace(camera.position,view,100)?.distance??100;
       for (const e of enemies) {
         if (e.hp<=0) continue;
-        const target=targetOf(e);
-        const depth=target.clone().sub(camera.position).dot(view);
-        if (depth>4 && depth<distance && ray.distanceSqToPoint(target)<2.8) distance=depth;
+        for(const target of targets(e)) {
+          const depth=target.clone().sub(camera.position).dot(view);
+          if(depth>3 && depth<distance && ray.distanceSqToPoint(target)<(e.boss?8:2.1)) distance=depth;
+        }
       }
       return ray.at(distance,vec()).sub(origin).normalize();
     }
@@ -1773,7 +1822,7 @@
         beamTime-=dt;
         beamGroup.position.copy(chest());
         const t=max(0,beamTime/.35), w=sqrt(t)*(1+.1*sin(64*time));
-        beamGroup.scale.set(w,w,1);
+        beamGroup.scale.set(w,w,beamLength/80);
         pulseRings.forEach((o,i)=>{
           const progress=(1-t+i*.19)%1;
           o.position.z=progress*42;
@@ -1800,9 +1849,12 @@
       e.hp-=damage;
       hitFlash=.16;
       impact(targetOf(e),e.hp<=0);
+      audio.play(e.hp<=0?'boom':'hit',e.g.position.distanceTo(hero.position));
       if (e.hp<=0) {
+        if(e.boss) for(const segment of targets(e)) impact(segment,true);
         e.g.visible=false;
         kills++;
+        if(kills===enemies.length) audio.play('win');
       }
     }
 
@@ -1819,7 +1871,9 @@
     const pulseRings=Array.from({length:4},()=>mesh(beamGroup,ring,cyan));
     glow(beamGroup,0x49dfff,0,0,.4,4.3,4.3,1);
 
+    let beamLength=80;
     function beam() {
+      audio.play('beam');
       beamCd=BEAM_DELAY;
       const p=chest(),d=aim(p);
       beamGroup.position.copy(p);
@@ -1827,11 +1881,19 @@
       beamGroup.visible=true;
       beamTime=.35;
       flash(p,0x65eaff,7,.28,2.8);
-      for (const e of enemies) {
-        if (e.hp<=0) continue;
-        const delta=targetOf(e).sub(p),distance=delta.dot(d);
-        if (distance>0 && distance<80 && delta.addScaledVector(d,-distance).lengthSq()<16) hit(e,100);
+      const surface=damage.trace(p,d,80);
+      beamLength=surface?.distance??80;
+      for(const e of enemies) {
+        if(e.hp<=0) continue;
+        for(const target of targets(e)) {
+          const delta=target.sub(p),distance=delta.dot(d);
+          if(distance>0 && distance<beamLength && delta.addScaledVector(d,-distance).lengthSq()<16) {
+            hit(e,100);
+            break;
+          }
+        }
       }
+      if(surface) damage.strike(surface,'beam');
     }
 
     const rocketTip=new T.ConeGeometry(.1,.32,10);
@@ -1867,6 +1929,7 @@
       shots.splice(i,1);
     }
     function handCannon() {
+      audio.play('shot');
       handCd=.18;
       armSide=1-armSide;
       const p=arms[armSide].palm.getWorldPosition(vec());
@@ -1874,10 +1937,12 @@
       shoot('hand',p,aim(p).multiplyScalar(95));
     }
     function missile() {
+      audio.play('missile');
       missileCd=MISSILE_DELAY;
       const center=hero.position;
       const nearest=enemies.filter(e=>e.hp>0)
         .sort((a,b)=>a.g.position.distanceToSquared(center)-b.g.position.distanceToSquared(center)).slice(0,5);
+      if(!nearest.length) shoot('missile',chest(),aim(chest()).multiplyScalar(45),null);
       const right=vec(cos(yaw),0,-sin(yaw));
       nearest.forEach((e,i)=>{
         const p=chest().addScaledVector(right,(i-2)*.19);
@@ -1943,36 +2008,46 @@
         const s=shots[i], p=s.o.position;
         s.life-=dt;
         s.age+=dt;
-        if (s.kind==='missile') {
-          if (s.target.hp>0 && s.age>.075) {
-            const homing=targetOf(s.target).sub(p).normalize().multiplyScalar(45);
-            s.v.lerp(homing,1-exp(-dt*7));
-          }
-
+        if (s.kind==='missile' && s.target?.hp>0 && s.age>.075) {
+          const homing=targetOf(s.target).sub(p).normalize().multiplyScalar(45);
+          s.v.lerp(homing,1-exp(-dt*7));
         }
         path.start.copy(p);
         p.addScaledVector(s.v,dt);
         path.end.copy(p);
         s.o.quaternion.setFromUnitVectors(forward,sparkAxis.copy(s.v).normalize());
+        const surface=damage.trace(path.start,s.v.clone().normalize(),path.distance());
+        if (surface) path.end.copy(surface.p);
         if (s.kind==='enemy') {
-          if (path.closestPointToPoint(player,true,closest).distanceToSquared(player)<1.44) {
+          if (path.closestPointToPoint(player,true,closest).distanceToSquared(player)<1.19 &&
+              (!surface || path.start.distanceTo(player)<surface.distance)) {
             hp=max(0,hp-4);
-            damageFlash=.35;
+            damageFlash=1;
+            const side=s.v.x*cos(yaw)-s.v.z*sin(yaw);
+            $('damage').style.setProperty('--impact',side>4?'0% 50%':side<-4?'100% 50%':'50% 0%');
+            audio.play('hurt');
             s.life=0;
           }
         } else {
+          let victim=null, first=Infinity;
           for (const e of enemies) {
-            if (e.hp<=0) continue;
-            const target=targetOf(e);
-            if (path.closestPointToPoint(target,true,closest).distanceToSquared(target)<3.24) {
-              hit(e,s.kind==='missile'?80:25);
-              s.life=0;
-              break;
+            if (e.hp<=0 || surface && path.start.distanceTo(targetOf(e))>surface.distance+(e.boss?32:2)) continue;
+            for (const target of targets(e)) {
+              const t=path.closestPointToPointParameter(target,true);
+              if(t>=first || surface && t>=1) continue;
+              if(path.at(t,closest).distanceToSquared(target)<(e.boss?9:e.air?2.6:1.32)) {
+                victim=e;
+                first=t;
+              }
             }
           }
+          if(victim) {
+            hit(victim,s.kind==='missile'?80:25);
+            s.life=0;
+          }
         }
-        if (s.life>0 && (p.y<0 || blocked(p))) {
-          impact(p);
+        if (s.life>0 && surface) {
+          damage.strike(surface,s.kind);
           s.life=0;
         }
         if (s.life<=0) releaseShot(i);
@@ -2033,6 +2108,27 @@
       for (const e of enemies) {
         if (e.hp<=0) continue;
         const p=e.g.position, d=hero.position.clone().sub(p), distance=d.length();
+        if (e.boss) {
+          const a=time*.12;
+          p.set(1.7*sin(a),22+3.3*sin(time*.46),-39-20*cos(a));
+          e.g.rotation.y=.13*sin(a);
+          models.beast.joints.forEach((seg,i)=>{
+            seg.position.x=(.6+i*.18)*sin(time*1.4-i*.43);
+            seg.position.y=1.5*sin(time*1.12-i*.48);
+            seg.rotation.y=.29*cos(time*1.4-i*.43);
+            seg.rotation.z=.16*sin(time*.89-i*.53);
+          });
+          e.t-=dt;
+          if(e.t<=0 && distance<105) {
+            e.t=3.6;
+            for (const x of [-1.7,0,1.7]) {
+              const origin=p.clone().add(vec(x,0,3));
+              shoot('enemy',origin,chest().add(vec(x,0,0)).sub(origin).normalize().multiplyScalar(28));
+            }
+            audio.play('plasma',distance);
+          }
+          continue;
+        }
         if (distance>80) continue;
         e.g.rotation.y=Math.atan2(d.x,d.z);
         if (distance>8) {
@@ -2044,10 +2140,17 @@
           const next=p.clone();
           next.y+=clamp(h-p.y,-4,4)*dt;
           if (!blocked(next,.5)) p.y=next.y;
-        } else p.y=curb(p);
+          e.g.rotation.z=.094*sin(time*1.93+e.phase);
+        } else {
+          const stride=distance>8?sin(time*8.1+e.phase):0;
+          e.legs[0].rotation.x=stride*.49;
+          e.legs[1].rotation.x=-stride*.49;
+          p.y=curb(p)+abs(stride)*.035;
+        }
         e.t-=dt;
         if (e.t<=0 && distance<45) {
           e.t=3;
+          audio.play('plasma',distance);
           const origin=targetOf(e);
           shoot('enemy',origin,chest().sub(origin).normalize().multiplyScalar(20));
         }
@@ -2088,6 +2191,7 @@
     }
 
     function updatePlayer(dt) {
+      const wasAirborne=hero.position.y>.01;
       const space=pressed.has('Space');
       if (space) {
         hold+=dt;
@@ -2111,6 +2215,8 @@
         p.y=max(0,p.y+vy*dt);
         if (!p.y) vy=0;
       }
+      audio.thrust(fly,fast);
+      if(wasAirborne && hero.position.y===0) audio.play('land');
       animateArmor(dt,!!(r||f),fast);
     }
 
@@ -2126,6 +2232,10 @@
       }
       camera.position.copy(pivot).addScaledVector(delta,max(.09,distance));
       camera.position.y=max(.35,camera.position.y);
+      if (!reducedMotion.matches && damageFlash>0) {
+        camera.position.x+=.066*damageFlash*sin(time*93);
+        camera.position.y+=.052*damageFlash*sin(time*78);
+      }
       camera.lookAt(camera.position.clone().add(look));
       body.visible=distance>.12;
     }
@@ -2138,9 +2248,11 @@
     }
     let hudTimer=0;
     function updateHud(dt) {
-      damageFlash=max(0,damageFlash-dt);
+      if(damageFlash===1) hudTimer=0;
+      damageFlash=max(0,damageFlash-dt*1.6);
       hitFlash=max(0,hitFlash-dt);
-      $('damage').style.opacity=damageFlash/.35;
+      const pulse=hp<=28 ? .21+(reducedMotion.matches?0:.095*sin(time*5)) : 0;
+      $('damage').style.opacity=max(.92*damageFlash,pulse);
       $('hitMark').style.opacity=hitFlash/.16;
       hudTimer-=dt;
       if (hudTimer>0) return;
@@ -2165,12 +2277,14 @@
       if (firing && handCd<=0) handCannon();
       updateEnemies(dt);
       updateShots(dt);
+      damage.update(dt);
       updateEffects(dt);
       updateHud(dt);
     }
 
 
     function resetMission() {
+      damage.reset();
       time=kills=handCd=beamCd=missileCd=damageFlash=hitFlash=beamTime=0;
       hp=MAX_HP;
       fly=false;
@@ -2191,10 +2305,11 @@
       trailGeo.setDrawRange(0,0);
       enemies.forEach((e,i)=>{
         const [x,z]=spawns[i];
-        e.hp=ENEMY_HP;
+        e.hp=e.boss?400:ENEMY_HP;
         e.g.visible=true;
-        e.g.position.set(x,e.air?8+i%5:0,z);
-        e.g.rotation.y=Math.atan2(-x,-z);
+        e.g.position.set(x,e.boss?22:e.air?8+i%5:0,z);
+        e.g.rotation.set(0,Math.atan2(-x,-z),0);
+        for (const leg of e.legs) leg.rotation.x=0;
         e.t=random()*3;
       });
       animateArmor(1,false,false);
@@ -2204,6 +2319,7 @@
     function pause() {
       if (!active) return;
       active=false;
+      audio.pause();
       pressed.clear();
       firing=false;
       $('hud').hidden=true;
@@ -2218,11 +2334,14 @@
     }
     function start() {
       if (active) return;
+      audio.start();
+      audio.play('ready');
       lockMouse();
       const reset=menu || hp<=0;
       menu=false;
       resize();
       if (reset) resetMission();
+      else followCamera();
       hudTimer=0;
       updateHud(0);
       active=true;
@@ -2251,6 +2370,7 @@
       'ShiftLeft','ShiftRight','KeyJ','KeyK']);
     addEventListener('keydown',e=>{
       if (!active) return;
+      if (e.code==='KeyM' && !e.repeat) { $('sound').click(); return }
       if (e.code==='Escape') { pause(); return }
       if (!controls.has(e.code)) return;
       e.preventDefault();
@@ -2258,7 +2378,7 @@
       pressed.add(e.code);
       if (e.code==='Space') {
         hold=0;
-        if (!fly && hero.position.y<.1) vy=7;
+        if (!fly && hero.position.y<.1) { vy=7; audio.play('jump'); }
       }
       if (e.code==='KeyJ' && beamCd<=0) beam();
       if (e.code==='KeyK' && missileCd<=0) missile();
@@ -2297,7 +2417,7 @@
   }
   boot().catch(err=>{
     console.error(err);
-    $('error').textContent='无法启动 3D 场景。请确认浏览器支持 WebGL 2，并保留 vendor 文件夹或连接网络后刷新。';
+    $('error').textContent='无法启动 3D 场景。请确认浏览器支持 WebGL 2，并通过静态服务器加载完整项目。';
     $('error').hidden=false;
     $('action').textContent='加载失败';
   });
