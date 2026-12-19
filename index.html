@@ -54,9 +54,61 @@
     }
     .settings button:hover { background: #152534bd }
     #quality { gap: 10px; font-size: 13px; padding: 0 14px }
-    #sound { padding: 0 12px; font-size: 13px }
-    @media (max-width: 620px) { .brand span, .brand strong { display:none } }
+    #sound, #keySettings { padding: 0 12px; font-size: 13px; white-space: nowrap }
+    @media (max-width: 740px) { .brand span { display:none } }
+    @media (max-width: 560px) { .brand strong { display:none } }
+    @media (max-width: 440px) {
+      .brand { display: none }
+      .settings { width: 100%; justify-content: space-between; gap: 4px }
+      #sound, #quality, #keySettings { padding: 0 7px }
+    }
     #full { display: grid; place-content: center; width: 39px }
+    #keyDialog {
+      width: min(560px, 94vw);
+      padding: clamp(16px, 4vw, 28px);
+      color: #f5fbff;
+      background: linear-gradient(130deg, #102b40, #061323 70%);
+      border: 1px solid #9eeaff70;
+      border-top: 3px solid var(--ice);
+      border-radius: 6px;
+      box-shadow: 0 18px 64px #0009;
+    }
+    #keyDialog[open] { display: flex; flex-direction: column }
+    #keyDialog::backdrop { background: #020914bd }
+    #keyDialog h2 { margin: 0; letter-spacing: .12em }
+    #keyDialog p { margin: 8px 0 16px; color: #c1d7e7 }
+    #keyList {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px 16px;
+      padding: 4px;
+      margin: -4px;
+      overflow-y: auto;
+    }
+    #keyDialog button { border: 1px solid #9eeaff47; border-radius: 4px; padding: 8px 12px }
+    #keyDialog button:hover { border-color: var(--ice) }
+    #keyDialog button:focus-visible { outline-offset: 2px }
+    #keyList button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #04101f80;
+    }
+    #keyList kbd { min-width: 3.5em; color: var(--ice); border-color: #9eeaff80 }
+    #keyList button[aria-pressed=true] { border-color: var(--amber); background: #ffbd581a }
+    #keyList button[aria-pressed=true] kbd { color: var(--amber); border-color: currentColor }
+    #keyStatus { flex: none; margin: 16px 0; color: var(--ice) }
+    #keyStatus.warning { color: var(--amber) }
+    #keyDialog footer { display: flex; justify-content: space-between }
+    #keyDialog #keyDone { padding-inline: 32px; background: var(--amber); color: #091725; font-weight: 700 }
+    @media (max-width: 500px) {
+      #keyList { grid-template-columns: 1fr }
+    }
+    @media (max-height: 480px) {
+      #keyDialog { padding: 12px 18px }
+      #keyDialog p, #keyStatus { margin: 8px 0 }
+    }
     .menu {
       position: absolute;
       left: 7.6vw;
@@ -142,7 +194,8 @@
     .mission svg { color: var(--ice); width: 2.6em; filter: drop-shadow(0 1px 6px #011b31) }
     .mission small { color: #d4f5ff; display: block; margin-top: 3px; font-size: .98em }
     .mission b { color: #fff; font: bold 1.1em var(--mono) }
-    #heading { top: var(--pad); right: var(--pad); color: #e7f8ff; letter-spacing: .04em }
+    #heading { top: var(--pad); right: var(--pad); color: #e7f8ff; letter-spacing: .04em;
+      display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .3em 1.4em; max-width: 62vw }
     #stats {
       left: var(--pad);
       bottom: var(--pad);
@@ -230,7 +283,14 @@
       <svg viewBox="0 0 48 44"><use href="#reactor"/></svg>
       <div>曼哈顿防御行动<small>已击败 <b id="kills">0 / 20</b></small></div>
     </div>
-    <div id="heading">Shift 加速　 Ctrl 下降　 F 速降　 V 雷达　 <span id="muteHint">M 静音</span>　 Esc 暂停</div>
+    <div id="heading">
+      <span><span data-key="boost"></span> 加速</span>
+      <span><span data-key="descend"></span> 下降</span>
+      <span><span data-key="dive"></span> 速降</span>
+      <span><span data-key="radar"></span> 雷达</span>
+      <span><span data-key="sound"></span> <span id="muteHint">静音</span></span>
+      <span>Esc 暂停</span>
+    </div>
     <div id="msg" role="status"></div>
     <svg id="cross" width="52" height="52" viewBox="0 0 52 52" fill="none" stroke="#c3f7ff" stroke-width="1.6">
       <circle cx="26" cy="26" r="11" stroke-opacity=".75" stroke-dasharray="12.3 5" stroke-dashoffset="-2.5"/>
@@ -251,8 +311,8 @@
         <kbd aria-label="鼠标左键"><svg width="18" height="20"><use href="#mouse"/></svg></kbd>
         手心炮 <em>左键</em>
       </div>
-      <div class="skill" id="beam"><kbd>J</kbd>胸口炮 <em>就绪</em><div class="charge"><i></i></div></div>
-      <div class="skill" id="missile"><kbd>K</kbd>追踪导弹 <em>就绪</em><div class="charge"><i></i></div></div>
+      <div class="skill" id="beam"><kbd data-key="beam"></kbd>胸口炮 <em>就绪</em><div class="charge"><i></i></div></div>
+      <div class="skill" id="missile"><kbd data-key="missile"></kbd>追踪导弹 <em>就绪</em><div class="charge"><i></i></div></div>
     </div>
   </div>
   <main id="cover">
@@ -263,7 +323,8 @@
         <span>J.A.R.V.I.S.</span>
       </div>
       <div class="settings">
-        <button id="sound" title="切换声音 (M)" aria-pressed="true">声音 开</button>
+        <button id="keySettings" aria-haspopup="dialog" aria-controls="keyDialog">按键设置</button>
+        <button id="sound" aria-pressed="true">声音 开</button>
         <button id="quality" title="切换画质" aria-pressed="true" disabled>
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5">
             <path d="M1 6 10 1 19 6 10 11Z M1 10 10 15 19 10M1 14 10 19 19 14"/>
@@ -307,21 +368,32 @@
       <p id="error" role="alert" hidden></p>
     </section>
     <footer class="help">
-      <span class="control"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>移动</span>
-      <span class="control"><kbd>空格</kbd>跳跃 / 长按飞行</span>
+      <span class="control"><span class="keys"><kbd data-key="forward"></kbd><kbd data-key="left"></kbd><kbd data-key="back"></kbd><kbd data-key="right"></kbd></span>移动</span>
+      <span class="control"><kbd data-key="jump"></kbd>跳跃 / 长按飞行</span>
       <span class="control"><svg width="22" height="26"><use href="#mouse"/></svg>瞄准 / 左键手心炮</span>
-      <span class="control"><kbd>J</kbd>胸口炮</span>
-      <span class="control"><kbd>K</kbd>追踪导弹</span>
+      <span class="control"><kbd data-key="beam"></kbd>胸口炮</span>
+      <span class="control"><kbd data-key="missile"></kbd>追踪导弹</span>
     </footer>
     <div class="credit" id="credit" hidden>
       <a href="https://sketchfab.com/3d-models/iron-man-16848ba0aa564fa1aa68f6b64c82e81f" target="_blank" rel="noopener">IRON MAN · shamus</a>
       · <a href="./assets/iron-man.LICENSE.txt" target="_blank" rel="noopener">CC BY 4.0</a> · 骨骼与材质已调整
     </div>
   </main>
+  <dialog id="keyDialog" aria-labelledby="keyTitle" aria-describedby="keyHelp">
+    <h2 id="keyTitle">按键设置</h2>
+    <p id="keyHelp">选择操作后按下新键，立即生效。按 Esc 取消改键。<br>鼠标瞄准、左键手心炮和 Esc 暂停保持固定。</p>
+    <div id="keyList"></div>
+    <div id="keyStatus" role="status"></div>
+    <footer>
+      <button id="keyReset">恢复默认</button>
+      <button id="keyDone">完成</button>
+    </footer>
+  </dialog>
 
   <!-- 通过同源静态服务加载脚本和模型。 -->
   <script src="./vendor/three.r170.min.js"></script>
   <script src="./js/audio.js"></script>
+  <script src="./js/controls.js"></script>
   <script src="./js/armor.js"></script>
   <script src="./js/tracking.js"></script>
   <script src="./js/city.js"></script>
@@ -330,6 +402,7 @@
   <script>
   'use strict';
   const $ = id => document.getElementById(id);
+  const controls = createControls($);
 
   async function boot() {
     const T = window.THREE;
@@ -338,7 +411,7 @@
       const muted=audio.toggle();
       $('sound').textContent=muted?'声音 关':'声音 开';
       $('sound').setAttribute('aria-pressed',String(!muted));
-      $('muteHint').textContent=muted?'M 开声':'M 静音';
+      $('muteHint').textContent=muted?'开声':'静音';
     };
     const scene = new T.Scene();
     const camera = new T.PerspectiveCamera(58, innerWidth / innerHeight, .09, 1550);
@@ -1773,7 +1846,6 @@
     let yaw=0, pitch=-.052, firing=false, handCd=0, armSide=0;
     let beamCd=0, missileCd=0, damageFlash=0, hitFlash=0;
     const BEAM_DELAY=7, MISSILE_DELAY=10;
-    const pressed=new Set();
     const models=buildInvaders({T,paint,panels,group,shell,plate,oval,strut,glow,mirror,bake,purple,unlit});
     const damage=createDamageSystem({
       T,scene,blocks,objects:[...buildings,...vehicles],curb,impact,audio,hero,texture,
@@ -2279,15 +2351,15 @@
     }
     function updatePlayer(dt) {
       const wasAirborne=fly || hero.position.y>support+.01;
-      const space=!diving && pressed.has('Space');
-      if (space) {
+      const climbing=!diving && controls.held('jump');
+      if (climbing) {
         hold+=dt;
         if (hold>.35) fly=true;
       }
-      const fast=pressed.has('ShiftLeft')||pressed.has('ShiftRight');
-      const down=pressed.has('ControlLeft')||pressed.has('ControlRight');
-      const f=Number(pressed.has('KeyW'))-Number(pressed.has('KeyS'));
-      const r=Number(pressed.has('KeyD'))-Number(pressed.has('KeyA'));
+      const fast=controls.held('boost');
+      const down=controls.held('descend');
+      const f=Number(controls.held('forward'))-Number(controls.held('back'));
+      const r=Number(controls.held('right'))-Number(controls.held('left'));
       const m=vec(r*cos(yaw)-f*sin(yaw),0,-f*cos(yaw)-r*sin(yaw));
       const speed=diving?10:(fly?23:7)*(fast?2:1);
       const p=hero.position;
@@ -2297,7 +2369,7 @@
         vy=max(-86,vy-130*dt);
         p.y=max(support,p.y+vy*dt);
       } else if(fly) {
-        p.y=clamp(p.y+(space?14:down?-16:0)*dt,support,200);
+        p.y=clamp(p.y+(climbing?14:down?-16:0)*dt,support,200);
       } else {
         vy-=19*dt;
         p.y=max(support,p.y+vy*dt);
@@ -2419,7 +2491,7 @@
       if (!active) return;
       active=false;
       audio.pause();
-      pressed.clear();
+      controls.clear();
       firing=false;
       $('hud').hidden=true;
       $('cover').hidden=false;
@@ -2465,33 +2537,29 @@
       if (!document.pointerLockElement) lockMouse();
     });
     addEventListener('mouseup',e=>{ if (!e.button) firing=false });
-    const controls=new Set(['KeyW','KeyA','KeyS','KeyD','Space','ControlLeft','ControlRight',
-      'ShiftLeft','ShiftRight','KeyJ','KeyK','KeyF','KeyV']);
     addEventListener('keydown',e=>{
       if (!active) return;
-      if (e.code==='KeyM' && !e.repeat) { $('sound').click(); return }
       if (e.code==='Escape') { pause(); return }
-      if (!controls.has(e.code)) return;
-      e.preventDefault();
-      if (pressed.has(e.code) || e.repeat) return;
-      pressed.add(e.code);
-      if (e.code==='Space') {
+      const action=controls.press(e);
+      if (!action) return;
+      if (action==='sound') { $('sound').click(); return }
+      if (action==='jump') {
         hold=0;
         if(diving) { diving=false; fly=true; vy=0; }
         else if (!fly && hero.position.y<=support+.1) { vy=7; audio.play('jump'); }
       }
-      if(e.code==='KeyV') tracker.cycle();
-      if(e.code==='KeyF' && hero.position.y>support+.01) {
+      if(action==='radar') tracker.cycle();
+      if(action==='dive' && hero.position.y>support+.01) {
         diving=!diving;
         fly=true;
         vy=diving?-34:0;
         if(diving) audio.play('dive');
       }
-      if (e.code==='KeyJ' && beamCd<=0) beam();
-      if (e.code==='KeyK' && missileCd<=0) missile();
+      if (action==='beam' && beamCd<=0) beam();
+      if (action==='missile' && missileCd<=0) missile();
       hudTimer=0;
     });
-    addEventListener('keyup',e=>pressed.delete(e.code));
+    addEventListener('keyup',e=>controls.release(e.code));
 
     let last=performance.now();
     quality();
