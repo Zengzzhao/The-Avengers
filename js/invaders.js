@@ -57,6 +57,7 @@ function buildInvaders({T,paint,panels,group,shell,plate,oval,strut,glow,mirror,
     bake(body);
     if(air) {
       const hull=group(g);
+      hull.name='hull';
       shell(hull,dark,[[-.38,.29,1.19],[.05,.91,1.67],[.47,.61,1.24]],.8,12);
       for(const s of [-1,1]) {
         const wing=oval(hull,metal,s*1.02,.16,.13,.48,.38,1.99);

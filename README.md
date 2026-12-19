@@ -1,6 +1,6 @@
 # IRON MAN | 曼哈顿防御行动
 
-一款用 Three.js 制作的第三人称 3D 空战游戏。你将操控钢铁侠，在曼哈顿的街道和楼宇之间穿行，击败 **13 名步兵、6 辆飞行战车和 1 头利维坦巨兽**。
+一款用 Three.js 制作的第三人称 3D 空战游戏。你将操控钢铁侠，在曼哈顿的街道和楼宇之间穿行，击败 **13 名步兵、6 辆飞行战车和 1 头利维坦巨兽**，最后迎战拥有六颗无限宝石的灭霸。
 
 ## 快速开始
 
@@ -27,9 +27,30 @@ python3 -m http.server 8000 --bind 127.0.0.1
 ## 战斗与场景破坏
 
 - **受击反馈** 随来弹方向显示红色晕影。装甲完整度降至 28% 或更低时边缘持续脉动。系统启用「减少动态效果」时会关闭受击震动和低血量脉动。
-- **空中目标** 飞行战车会随玩家改变高度。巨兽沿街区上空巡游并发射三连弹，头部和各节身体共享生命值。
-- **场景破坏** 手心炮命中同一辆车 2 次可引爆车辆，命中同一栋楼 6 次可使其坍塌。胸口炮可以一击摧毁它们。楼体和车辆会阻挡射击，坍塌后的瓦砾可以穿过。远景天际线是背景。
-- **路面** 弹坑由焦痕、裂纹和隆起的碎石组成，不会改变地面通行高度。场景最多保留最近 128 处弹痕。重新部署会恢复街区和车辆。
+- **街区地标** 从出生点沿主街向前，左边是有钟面和拱窗的车站，右前方的高塔带有悬挑停机坪。周边街区还分布着退台办公楼和带弧形玻璃顶的高层建筑。
+- **敌人** 步兵 75 点生命，飞行战车 100 点，巨兽 1,100 点。敌人会预判玩家移动方向，紫光提示即将射击。
+- **巨兽追击** 巨兽转向追踪玩家，橙红闪光后沿锁定方向冲锋。头部和脊节共享生命，半血后飞行和射击加快，三发齐射变成五发。头部、翼尖和身体撞上建筑时会撞塌楼体。看到蓄力提示后向侧面加速，可以引导巨兽冲向建筑。
+- **击败与坠落** 骑手与战车分离下坠，巨兽分节爆炸。敌人和残骸会翻滚、碰撞和反弹，落在街面、车顶或屋顶上，支撑物损毁后继续下落。
+- **行人** 沿人行道活动，在爆炸、坍塌或快速降落时跑开。行人不参与战斗，不会被导弹锁定。
+- **场景破坏** 手心炮命中同一辆车 2 次可引爆车辆，命中同一栋楼 6 次可使其坍塌。胸口炮可以一击摧毁它们。楼体按受击面分段向街道两侧倾倒。断墙、钢筋和楼板留在落点，玩家可以穿过这些碎块。楼体和车辆在摧毁前会阻挡射击。远景天际线是背景。
+- **路面** 弹坑由焦痕、裂纹和隆起的碎石组成，不会改变地面通行高度。场景最多保留最近 128 处弹痕。重新部署会恢复街区、车辆与行人，并清除残骸。
+
+## 最终战
+
+首波 20 个目标全部击败后，装甲恢复至 100%，武器冷却清零。灭霸从蓝色传送门入场，生命值为 3,600。在生命降至 65% 和 30% 时进入下一阶段，移动加快，施法和齐射间隔缩短。屏幕上方显示阶段、血量、当前宝石和倒计时，雷达上的大号金色菱形指向真身。
+
+**原地复活** 每局仅在灭霸战中可用一次。首次阵亡后点击「原地复活」，装甲恢复至 100%，武器冷却清零，空中复活时自动悬停。灭霸保留当前血量和阶段，街区破坏也会保留。复活会清除敌弹、幻象和持续技能，灭霸在 3 秒后恢复攻击。再次阵亡后点击「重新部署」从首波开始。
+
+| 宝石 | 攻击方式 | 应对方法 |
+| --- | --- | --- |
+| 蓝 · 空间 | 通过成对的传送门瞬移，出门时齐射 | 观察另一扇门，提前横移 |
+| 黄 · 心灵 | 在黄圈内造成伤害并眩晕 0.95 秒 | 加速离开范围或升空 |
+| 红 · 现实 | 两个幻象交替开火，战场上出现持续 6 秒的伤害区域 | 避开红色裂隙，按雷达追踪真身 |
+| 紫 · 力量 | 沿指示线发射激光，终点产生范围爆炸 | 同时离开光束和爆心，掩体可能被摧毁 |
+| 绿 · 时间 | 冻结玩家和弹道 1.1 秒，按约 4 秒前的血量回溯，最多回血 3 次，每次上限 275 点 | 蓄力期间累计造成 150 点伤害可打断，可配合胸口炮和手心炮 |
+| 橙 · 灵魂 | 命中后按实际伤害的 6 倍恢复生命 | 在橙色冲击抵达前飞出标记范围 |
+
+灭霸模型在第 14 次击败时开始预载。如果出现加载提示，请确认使用 HTTP 打开，且保留了 `assets/thanos.glb`。HTTP 加载失败时游戏会自动重试。
 
 ## 操作指南
 
@@ -51,7 +72,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | 声音 | `M` | 在战斗中切换静音，菜单右上角也可以切换 |
 | 暂停 | `Esc` | 点击「继续战斗」返回，切换到其他窗口也会暂停 |
 
-左上角显示击败数量，左下角显示装甲完整度和飞行高度，右下角显示武器冷却时间。击败全部 20 个目标后，屏幕会显示「任务完成」。装甲完整度降至 0% 时，点击「重新部署」可从头开始。
+左上角显示击败数量，左下角显示装甲完整度和飞行高度，右下角显示武器冷却时间。击败第 21 个目标灭霸后，屏幕会显示「灭霸已击败 · 任务完成」。首波阵亡或用完复活机会后，点击「重新部署」可从头开始。
 
 如果画面卡顿，可在主菜单或暂停界面的右上角将「高画质」切换为「流畅」，降低渲染分辨率并关闭动态阴影和积水倒影。
 
@@ -62,12 +83,15 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | 想调整的内容 | 在文件中搜索 |
 | --- | --- |
 | 默认键位、改键界面与输入状态 | [js/controls.js](./js/controls.js) |
-| 城市建筑、立面和地标 | `building()`、`facade()`、`landmark()` |
+| 城市建筑、立面和地标 | `building()`、`facade()`、[js/architecture.js](./js/architecture.js) |
 | 装甲骨骼、炮口与推进器 | [js/armor.js](./js/armor.js)、`animateArmor()` |
 | 雷达、屏幕方向和敌方血条 | [js/tracking.js](./js/tracking.js) |
 | 快速降落与着陆反馈 | `floorBelow()`、`hardLanding()` |
 | 飞行速度与跟随镜头 | `updatePlayer()`、`followCamera()` |
-| 敌人出生点与追击行为 | `spawns`、`updateEnemies()` |
+| 敌人出生点、巨兽追踪和冲锋 | `spawns`、[js/combat.js](./js/combat.js) |
+| 灭霸骨骼、幻象、六颗宝石与阶段切换 | [js/thanos.js](./js/thanos.js)、[js/finale.js](./js/finale.js) |
+| 爆炸、坠落和地面碰撞 | [js/wreckage.js](./js/wreckage.js) |
+| 路人行走与避险 | [js/pedestrians.js](./js/pedestrians.js) |
 | 武器冷却与命中判定 | `BEAM_DELAY`、`MISSILE_DELAY`、`beam()`、`updateShots()` |
 | 任务重置与每帧更新 | `resetMission()`、`tick()`、`renderer.setAnimationLoop()` |
 | 音效、推力声和混音 | [js/audio.js](./js/audio.js) |
@@ -84,6 +108,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | `vendor/three.r170.min.js` | [Three.js 0.170.0](https://github.com/mrdoob/three.js/tree/r170)，含 GLTFLoader、RGBELoader 和 mergeGeometries，[MIT 许可](./vendor/three.LICENSE.txt) |
 | `assets/taxi.glb`、`sedan.glb`、`ambulance.glb` | [Kenney Car Kit](https://kenney.nl/assets/car-kit)，[GLB 来源](https://github.com/Papyszoo/CC0-Public-Domain-Models/tree/6eff5b79357bff6bf9b578f7a50b29d8cb42ed74/packs/kenney-car-kit/models)，CC0 |
 | `assets/asphalt-nor_gl.jpg`、`asphalt-rough.jpg` | [Poly Haven · Asphalt 02](https://polyhaven.com/a/asphalt_02)，1K 法线与粗糙度贴图，[CC0](https://polyhaven.com/license) |
+| `assets/thanos.glb` | [Thanos 4K Retextured](https://sketchfab.com/3d-models/thanos-4k-retextured-33a76fa5ad654715acc2eef792f6832a) by [JonnyMANSON](https://sketchfab.com/JonnyMANSON)，原文件元数据标注 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。项目副本将旧版高光材质转换为金属度与粗糙度材质，保留骨骼、贴图和落败动画，游戏中调整尺寸与施法姿势。 |
 | `assets/iron-man.glb` | [IRON MAN](https://sketchfab.com/3d-models/iron-man-16848ba0aa564fa1aa68f6b64c82e81f) by [shamus](https://sketchfab.com/consistent_models)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，[原始授权说明](./assets/iron-man.LICENSE.txt)。本项目调整了绑定姿势、骨骼轴向、尺寸与材质，合并网格并封装贴图。 |
 | `assets/asphalt_02.jpg`、`brick_wall_02.jpg`、`concrete_pavement.jpg` | Poly Haven 的 [Asphalt 02](https://polyhaven.com/a/asphalt_02)、[Brick Wall 02](https://polyhaven.com/a/brick_wall_02) 和 [Concrete Pavement](https://polyhaven.com/a/concrete_pavement)，[CC0](https://polyhaven.com/license) |
 | `assets/rooftop.hdr` | Poly Haven 的 [Hotel Rooftop Balcony](https://polyhaven.com/a/hotel_rooftop_balcony)，用于环境反射，[CC0](https://polyhaven.com/license) |

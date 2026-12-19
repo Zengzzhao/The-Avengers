@@ -2,7 +2,7 @@
 function createTracker({T,canvas,hero,camera,enemies,damage}) {
   const ctx=canvas.getContext('2d'), point=new T.Vector3(), ray=new T.Vector3();
   const ta=2*Math.PI;
-  const contacts=enemies.map(e=>({e,hidden:false,anchor:new T.Vector3()}));
+  const contacts=[];
   let lastScan=-1, mode=0;
   function draw(time,yaw) {
     const w=innerWidth,h=innerHeight,dpr=Math.min(devicePixelRatio,1.5);
@@ -19,7 +19,10 @@ function createTracker({T,canvas,hero,camera,enemies,damage}) {
     let range=75;
     const alive=[];
     camera.updateMatrixWorld();
-    for(const t of contacts) {
+    contacts.length=enemies.length;
+    for(let i=0;i<enemies.length;i++) {
+      if(contacts[i]?.e!==enemies[i])contacts[i]={e:enemies[i],hidden:false,anchor:new T.Vector3()};
+      const t=contacts[i];
       const e=t.e;
       if(e.hp<=0) continue;
       const p=e.g.position;
@@ -28,14 +31,14 @@ function createTracker({T,canvas,hero,camera,enemies,damage}) {
       t.altitude=p.y-hero.position.y;
       range=Math.max(range,Math.ceil(Math.hypot(dx,dz)/25)*25);
       t.distance=Math.round(p.distanceTo(hero.position));
-      t.color=e.boss?'#ffbf56':e.air?'#ef95ff':'#ff6855';
-      point.copy(p);point.y+=e.boss?1:1.33;
+      t.color=e.final?'#ffda85':e.boss?'#ffbf56':e.air?'#ef95ff':'#ff6855';
+      point.copy(p);point.y+=e.final?2.2:e.boss?1:1.33;
       if(scan){
         ray.subVectors(point,camera.position);
         const d=ray.length();
         t.hidden=!!damage.trace(camera.position,ray.normalize(),d-.25);
       }
-      point.y+=e.boss?3.75:e.air?1.7:1.18;
+      point.y+=e.final?2.5:e.boss?3.75:e.air?1.7:1.18;
       t.anchor.copy(point).project(camera);
       alive.push(t);
     }
@@ -59,8 +62,8 @@ function createTracker({T,canvas,hero,camera,enemies,damage}) {
     for (const t of alive) {
       const x=t.rx*(radius-6)/range,y=t.ry*(radius-6)/range;
       ctx.fillStyle=t.color;ctx.strokeStyle='#160f19';ctx.beginPath();
-      if(t.e.air){
-        const r=t.e.boss?5:3.7;
+      if(t.e.air||t.e.final){
+        const r=t.e.final?6:t.e.boss?5:3.7;
         ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();
       }else ctx.arc(x,y,2.8,0,ta);
       ctx.stroke();ctx.fill();
@@ -99,7 +102,7 @@ function createTracker({T,canvas,hero,camera,enemies,damage}) {
       }
       const focus=Math.hypot(x-w/2,y-h/2)<Math.min(w,h)*.155;
       const wide=e.boss||focus||e.hp<e.maxHp;
-      const label=(e.boss?'巨兽 ':e.air?'◇ ':'')+t.distance+'m'+(wide?'  '+e.hp+'/'+e.maxHp:'');
+      const label=(e.final?'灭霸 ':e.boss?'巨兽 ':e.air?'◇ ':'')+t.distance+'m'+(wide?'  '+e.hp+'/'+e.maxHp:'');
       const width=Math.max(42,Math.ceil(ctx.measureText(label).width)+12);
       const bx=clamp(x,width/2+4,w-width/2-4);
       let by=clamp(y-13,23,h-28);

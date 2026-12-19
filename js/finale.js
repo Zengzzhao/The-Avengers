@@ -1,0 +1,416 @@
+// 最终战只使用模拟时间。异步加载只填充模型缓存，出场、施法、胜负都在主循环内推进。
+function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,
+                       hurtPlayer,restore,clearHostiles,flash,impact,audio,direction,$}) {
+  const stones=[
+    ['空间',0x409fff,'传送门 · 留意蓝色出口',.85],
+    ['心灵',0xffdb38,'精神震荡 · 离开黄圈',1.12],
+    ['现实',0xff304c,'幻象降临 · 避开红色裂隙',1.05],
+    ['力量',0xbf61ff,'毁灭光束 · 横移躲避爆心',1.28],
+    ['时间',0x43ff97,'时间回溯 · 造成 150 点伤害打断',1.52],
+    ['灵魂',0xff822f,'灵魂汲取 · 闪开橙色冲击',1.05]
+  ];
+  const order=[0,3,1,2,5,4,3,0,5,2,1,4];
+  const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
+  const maxHp=3600;
+  const ring=new T.TorusGeometry(1,.028,7,64);
+  const shell=new T.SphereGeometry(1,32,16);
+  const rod=new T.CylinderGeometry(1,1,1,12);
+  const up=v(0,1,0);
+  const fx=new T.Group();
+  scene.add(fx);
+  const history=[], echoes=[], hazards=[];
+  const panel=$('finale'), meter=$('titanBar'), hint=$('titanHint');
+  const icons=stones.map(([name,color])=>{
+    const gem=document.createElement('i');
+    gem.title=name+'宝石';
+    gem.style.color='#'+color.toString(16).padStart(6,'0');
+    $('stones').appendChild(gem);
+    return gem;
+  });
+  let model,enemy,loading=false,failed=false,retry=0,state='idle';
+  let time=0,delay=0,step=0,phase=1,skill=null,stun=0,freeze=0,rewinds=0;
+  let volley=0,notice='',noticeTime=0,lift=0;
+  let revived=false, grace=0;
+  const canRevive=()=>state==='duel' && !revived;
+  const chestOfBoss=()=>enemy.g.position.clone().add(v(0,2.2));
+  function preload() {
+    if(loading || model)return;
+    loading=true;
+    new T.GLTFLoader().loadAsync('./assets/thanos.glb').then(asset=>{
+      model=prepareThanos(T,asset,reflection);
+      failed=false;
+    }).catch(err=>{
+      failed=true;
+      retry=6;
+      console.warn('灭霸模型未能载入',err);
+    }).finally(()=>{loading=false});
+  }
+  function announce(text,seconds=1.1) {
+    notice=text;
+    noticeTime=seconds;
+  }
+  function add(geometry,p,color,size,opacity,life=Infinity) {
+    const material=new T.MeshBasicMaterial({color,transparent:true,opacity,
+      depthWrite:false,toneMapped:false,blending:T.AdditiveBlending});
+    const mesh=new T.Mesh(geometry,material);
+    mesh.position.copy(p);
+    mesh.scale.setScalar(size);
+    mesh.userData.life=life;
+    fx.add(mesh);
+    return mesh;
+  }
+  function remove(o) {
+    fx.remove(o);
+    o.material.dispose();
+  }
+  function line(a,b,color,radius,opacity,life) {
+    const beam=add(rod,a,color,1,opacity,life);
+    align(beam,a,b,radius);
+    return beam;
+  }
+  function align(beam,a,b,radius) {
+    beam.position.lerpVectors(a,b,.5);
+    const delta=b.clone().sub(a);
+    beam.scale.set(radius,delta.length(),radius);
+    beam.quaternion.setFromUnitVectors(up,delta.normalize());
+  }
+  function zone(p,r,color,life) {
+    const base=p.clone();
+    if(base.y<3)base.y=curb(base)+.09;
+    const edge=add(ring,base,color,r,.95,life);
+    edge.rotation.x=Math.PI/2;
+    const globe=add(shell,p,color,r,.13,life);
+    globe.material.side=T.DoubleSide;
+    return edge;
+  }
+  function portal(p,life,color=0x409fff) {
+    const center=p.clone().add(v(0,2.3));
+    const angle=Math.atan2(hero.position.x-p.x,hero.position.z-p.z);
+    for(const r of [2.08,2.38,2.55]) {
+      const arc=add(ring,center,color,r,.91,life);
+      arc.rotation.y=angle;
+    }
+    const field=add(shell,center,color,2.32,.47,life);
+    field.scale.z=.22;
+    field.rotation.y=angle;
+    flash(center,color,9,.52);
+  }
+  function clearEffects() {
+    for(const o of [...fx.children])remove(o);
+    echoes.length=hazards.length=0;
+    skill=null;
+    stun=freeze=0;
+    $('hud').removeAttribute('data-control');
+  }
+  function reset() {
+    clearEffects();
+    if(enemy) {
+      scene.remove(enemy.g);
+      enemies.splice(enemies.indexOf(enemy),1);
+      model.reset();
+      enemy=null;
+    }
+    history.length=0;
+    panel.hidden=true;
+    state='idle';
+    revived=false;
+    grace=0;
+    time=step=rewinds=noticeTime=lift=0;
+    phase=1;
+  }
+  // 优先选择视野内且射线畅通的位置，街道狭窄时沿多个方位缩短传送距离。
+  function destination(angle,distance) {
+    const eye=chest();
+    for(const d of [distance,12,7,4])for(let i=0;i<16;i++) {
+      const a=angle+Math.ceil(i/2)*(i%2?1:-1)*Math.PI/8;
+      const p=v(hero.position.x+d*Math.sin(a),hero.position.y,hero.position.z+d*Math.cos(a));
+      p.y=Math.max(p.y,curb(p));
+      if(Math.abs(p.x)>260 || Math.abs(p.z)>260 || blocked(p,1.55) ||
+         blocked(p.clone().add(v(0,3.8)),1.55))continue;
+      const ray=p.clone().add(v(0,2)).sub(eye), length=ray.length();
+      if(!damage.trace(eye,ray.normalize(),length))return p;
+    }
+    return hero.position.clone().add(v(0,5));
+  }
+  function begin() {
+    state='waiting';
+    delay=1.65;
+    clearHostiles();
+    restore();
+    preload();
+  }
+  function spawn() {
+    const facing=direction();
+    const g=model.g;
+    g.position.copy(destination(Math.atan2(facing.x,facing.z),23));
+    g.rotation.y=Math.atan2(hero.position.x-g.position.x,hero.position.z-g.position.z);
+    scene.add(g);
+    enemy={g,hp:maxHp,maxHp,final:true,air:false};
+    enemies.push(enemy);
+    state='duel';
+    delay=1.35;
+    volley=1;
+    panel.hidden=false;
+    portal(g.position,1.5);
+    audio.play('slam');
+    announce('无限手套已激活 · 装甲修复完成',1.25);
+  }
+  function revive() {
+    if(!canRevive())return false;
+    revived=true;
+    // 只清理当前攻击，保留灭霸血量、阶段、回溯记录和街区破坏。
+    clearEffects();
+    clearHostiles();
+    restore();
+    grace=3;
+    delay=0;
+    volley=1;
+    flash(chest(),0x65eaff,5,.6);
+    return true;
+  }
+  function defeat() {
+    state='won';
+    clearEffects();
+    clearHostiles();
+    panel.hidden=true;
+    model.die();
+    impact(chestOfBoss(),true);
+    audio.play('win');
+  }
+  function hurt(amount,source) {
+    return hurtPlayer(amount,chest().sub(source).normalize());
+  }
+  function bolt(p,count) {
+    const target=chest(), aim=target.sub(p);
+    const side=v(aim.z,0,-aim.x).normalize();
+    for(let i=0;i<count;i++) {
+      const delta=aim.clone().addScaledVector(side,2.2*(i-(count-1)/2));
+      shoot('enemy',p.clone(),delta.normalize().multiplyScalar(38+phase*5),enemy);
+    }
+    flash(p,0xcc6aff,3,.25);
+    audio.play('plasma',aim.length());
+  }
+  function conjure() {
+    const center=chest();
+    for(const side of [-1,1]) {
+      const p=destination(side*1.7+time,16);
+      const ghost=add(model.echo,p,0xe42742,1,.54,6);
+      ghost.material.blending=T.NormalBlending;
+      echoes.push({ghost,t:.76+side*.22});
+      portal(p,.6,0xff2645);
+    }
+    // 裂隙留在施法时的高度，地面和空中都能通过横移或改变高度脱离。
+    for(let i=-1;i<=1;i++) {
+      const p=center.clone().add(v(i*11,0,0));
+      zone(p,5,0xff1835,6);
+      hazards.push({p,life:6,t:.8});
+    }
+    const path=chestOfBoss().sub(center);
+    const near=damage.trace(center,path.clone().normalize(),path.length());
+    if(near?.object && !near.object.falling)damage.strike(near,'ram');
+  }
+  function updateReality(dt) {
+    for(let i=echoes.length-1;i>=0;i--) {
+      const e=echoes[i],p=e.ghost.position;
+      if(!e.ghost.parent){echoes.splice(i,1);continue}
+      e.ghost.rotation.y=Math.atan2(hero.position.x-p.x,hero.position.z-p.z);
+      if((e.t-=dt)<=0) {
+        bolt(p.clone().add(v(0,2)),1);
+        e.t=1.85;
+      }
+    }
+    for(let i=hazards.length-1;i>=0;i--) {
+      const h=hazards[i];
+      if((h.life-=dt)<=0){hazards.splice(i,1);continue}
+      if((h.t-=dt)<=0){
+        h.t=.85;
+        flash(h.p,0xff2244,7,.25);
+        if(chest().distanceTo(h.p)<5)hurt(6,h.p);
+      }
+    }
+  }
+  function cast() {
+    // 高速飞离时优先传送追上玩家，继续原本的技能顺序。
+    const chase=enemy.g.position.distanceTo(hero.position)>85 && order[step%order.length]!==0;
+    const id=chase?0:order[step++%order.length];
+    const [,color,,base]=stones[id];
+    const duration=base-(phase-1)*.08;
+    const p=chest(), radius=[0,8,0,6.5,0,5][id];
+    skill={id,color,left:duration,duration,p,radius,startHp:enemy.hp};
+    if(id===0) {
+      const offset=enemy.g.position.clone().sub(hero.position);
+      skill.exit=destination(Math.atan2(offset.x,offset.z)+2.25,17);
+      portal(enemy.g.position,duration+.48);
+      portal(skill.exit,duration+.68);
+    }
+    if(radius)zone(p,radius,color,duration);
+    if(id===3 || id===5)skill.guide=line(model.stone(id),p,color,.055,.74,duration);
+    if(id===5)skill.orb=add(shell,model.stone(id),color,.65,.96,duration);
+    if(id===4) {
+      zone(chestOfBoss(),3.2,color,duration);
+    }
+    flash(model.stone(id),color,4,duration);
+    audio.play('stone'+id);
+  }
+  function power(s,source) {
+    const ray=s.p.clone().sub(source);
+    const length=ray.length();
+    ray.normalize();
+    const surface=damage.trace(source,ray,length+.1);
+    const end=surface?.p||s.p;
+    line(source,end,s.color,.62,.7,.44);
+    line(source,end,0xfffaff,.19,1,.4);
+    const nearest=new T.Line3(source,end).closestPointToPoint(chest(),true,v());
+    if(nearest.distanceTo(chest())<1.53)hurt(26,source);
+    else if(end.distanceTo(chest())<s.radius)hurt(17,end);
+    if(surface)damage.strike(surface,'beam');
+    damage.ram(end,s.radius);
+    damage.blast(end,1.6);
+    impact(end,true);
+    zone(end,s.radius,s.color,.35);
+    audio.play('beam');
+  }
+  function release(s) {
+    const source=model.stone(s.id);
+    flash(source,s.color,6,.35);
+    const distance=chest().distanceTo(s.p);
+    switch(s.id) {
+      case 0:
+        enemy.g.position.copy(s.exit);
+        flash(chestOfBoss(),s.color,10,.44);
+        bolt(chestOfBoss(),3);
+        break;
+      case 1:
+        if(distance<s.radius) {
+          stun=.95;
+          hurt(7,s.p);
+          bolt(source,1);
+        }
+        flash(s.p,s.color,13,.33);
+        break;
+      case 2:
+        conjure();
+        break;
+      case 3:
+        power(s,source);
+        break;
+      case 4: {
+        freeze=1.1;
+        audio.play('freeze');
+        const gain=rewinds<3?Math.min(275,Math.max(0,history[0].hp-enemy.hp)):0;
+        if(gain)rewinds++;
+        enemy.hp+=gain;
+        announce(gain?'时间回溯  +'+gain+' HP':'回溯未恢复生命',1.45);
+        zone(chest(),2.8,s.color,freeze);
+        break;
+      }
+      case 5:
+        zone(s.p,s.radius,s.color,.42);
+        flash(s.p,s.color,11,.46);
+        if(distance<s.radius) {
+          const drained=hurt(16,source);
+          const gain=Math.min(maxHp-enemy.hp,drained*6);
+          enemy.hp+=gain;
+          line(chest(),source,s.color,.36,.92,.65);
+          announce('灵魂汲取  +'+gain+' HP');
+        }
+        break;
+    }
+    audio.play('plasma');
+  }
+  function pursue(dt) {
+    const g=enemy.g, p=g.position, delta=hero.position.clone().sub(p);
+    const horizontal=Math.hypot(delta.x,delta.z);
+    g.rotation.y=Math.atan2(delta.x,delta.z);
+    const ground=curb(p);
+    const y=Math.max(ground,hero.position.y);
+    const vertical=T.MathUtils.clamp(y-p.y,-dt*16,dt*16);
+    if(!blocked(p.clone().add(v(0,vertical)),1.18))p.y+=vertical;
+    enemy.air=p.y>ground+.4;
+    const speed=skill?0:horizontal>15?6+phase*2:horizontal<6?-5:0;
+    if(speed)move(p,delta.setY(0).normalize().multiplyScalar(speed*dt),1.18);
+    lift+=((skill?1:0)-lift)*(1-Math.exp(-dt*10));
+    model.pose(time,lift,enemy.air?0:speed/10);
+  }
+  function update(dt) {
+    if(state==='idle')return;
+    if(state==='waiting') {
+      delay-=dt;
+      if(model && delay<=0)spawn();
+      else if(failed && location.protocol!=='file:' && (retry-=dt)<=0)preload();
+      return;
+    }
+    if(state==='won'){model.animateDeath(dt);return}
+    time+=dt;
+    stun=Math.max(0,stun-dt);
+    freeze=Math.max(0,freeze-dt);
+    noticeTime-=dt;
+    for(let i=fx.children.length-1;i>=0;i--) {
+      const o=fx.children[i];
+      if((o.userData.life-=dt)<=0)remove(o);
+    }
+    phase=Math.max(phase,enemy.hp<=maxHp*.3?3:enemy.hp<=maxHp*.65?2:1);
+    if(!history.length || time-history[history.length-1].time>=.1)history.push({time,hp:enemy.hp});
+    while(history.length>1 && history[1].time<=time-4)history.shift();
+    pursue(dt);
+    if(grace>0) {
+      grace=Math.max(0,grace-dt);
+      return;
+    }
+    updateReality(dt);
+    if(skill) {
+      const s=skill;
+      s.left-=dt;
+      const source=model.stone(s.id);
+      if(s.guide)align(s.guide,source,s.p,.038+.055*(1-s.left/s.duration));
+      if(s.orb)s.orb.position.lerpVectors(source,s.p,1-s.left/s.duration);
+      if(Math.floor(time*12)!==Math.floor((time-dt)*12))flash(source,s.color,2.4,.19);
+      if(s.id===4 && s.startHp-enemy.hp>=150) {
+        announce('回溯已打断');
+        impact(source,true);
+        skill=null;
+        delay=1.2;
+      } else if(s.left<=0) {
+        release(s);
+        skill=null;
+        delay=s.id===4?1.55:1.32-phase*.22;
+      }
+    } else {
+      if((delay-=dt)<=0)cast();
+      else if((volley-=dt)<=0 && !freeze && !stun) {
+        bolt(model.stone(3),phase===3?3:1);
+        volley=phase===1?1.25:.86;
+      }
+    }
+  }
+  function hud() {
+    if(state==='waiting') {
+      if(failed)return location.protocol==='file:'?'请通过本地 HTTP 服务加载灭霸模型':'灭霸模型加载失败 · 正在重试';
+      return model?'空间异常 · 灭霸即将降临':'正在载入灭霸模型…';
+    }
+    if(state==='won')return '灭霸已击败 · 任务完成';
+    if(state!=='duel')return '';
+    $('titanHp').textContent=enemy.hp+' / '+maxHp;
+    $('titanPhase').textContent=['','I','II','III'][phase];
+    meter.style.transform='scaleX('+enemy.hp/maxHp+')';
+    const active=freeze?4:stun?1:skill?.id;
+    icons.forEach((icon,i)=>icon.classList.toggle('lit',i===active));
+    panel.style.setProperty('--gem',icons[active]?.style.color||'#ffd48e');
+    $('hud').dataset.control=freeze?'frozen':stun?'stunned':'';
+    if(grace>0)hint.textContent='装甲已重启 · 灭霸恢复攻击倒计时  '+grace.toFixed(1)+' s';
+    else if(stun)hint.textContent='心灵眩晕  '+stun.toFixed(1)+' s';
+    else if(freeze)hint.textContent='时间冻结  '+freeze.toFixed(1)+' s  ·  '+notice;
+    else if(skill) {
+      const [name,,tip]=stones[skill.id];
+      const remaining=150-(skill.startHp-enemy.hp);
+      const prompt=skill.id===4?tip.replace('150',Math.max(0,remaining)):tip;
+      hint.textContent=name+'  /  '+prompt+'  '+skill.left.toFixed(1)+' s';
+    } else hint.textContent=noticeTime>0?notice:'锁定真身 · 躲避弹幕';
+    return '';
+  }
+  return {preload,begin,defeat,update,hud,reset,canRevive,revive,
+    get locked(){return stun>0 || freeze>0},
+    get frozen(){return freeze>0},
+    get won(){return state==='won'}
+  };
+}
