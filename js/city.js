@@ -19,6 +19,14 @@ async function parkCars({T, place, reflection, addBlock, vehicles, texture}) {
       geometry.center().scale(scale,scale,scale);
       size.multiplyScalar(scale);
       Object.assign(material,{envMap:reflection,envMapIntensity:.48,roughness:.34,metalness:.22});
+      material.onBeforeCompile=shader=>{
+        shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+          #include <map_fragment>
+          float grey=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+          float glass=smoothstep(.035,.18,diffuseColor.b-diffuseColor.r);
+          diffuseColor.rgb=mix(mix(vec3(grey),diffuseColor.rgb,.69),vec3(.035,.049,.056),glass);
+        `);
+      };
       return {geometry,material,size};
     } catch(err) {
       console.warn('无法加载车辆',name,err);
@@ -39,7 +47,7 @@ async function parkCars({T, place, reflection, addBlock, vehicles, texture}) {
     const {geometry,material,size} = model;
     const car = {x,z,car:true,hp:50,parts:[],walls:[],bounds:[]};
     vehicles.push(car);
-    const color = kind===1 ? [0xffffff,0xbad6ff,0x8590aa][Math.abs(Math.round(x+z))%3] : 0xffffff;
+    const color = kind===1 ? [0x90989c,0x5c748b,0x47484a][Math.abs(Math.round(x+z))%3] : 0xffffff;
     place(material,x,size.y/2,z,1,1,1,color,geometry,(alongZ?0:Math.PI/2)+(flip?Math.PI:0),car);
     place(shade,x,.019,z,size.x*1.65,1,size.z*1.27,0xffffff,plane,alongZ?0:Math.PI/2,car);
     car.parts[1].shadow=true;
@@ -76,7 +84,7 @@ function cityAtmosphere(T, sun) {
 }
 
 // 用低分辨率镜像相机采样街景。地面隐藏时整个场景都在镜面上方。
-function streetReflections({T,renderer,scene,camera,ground,street}) {
+function streetReflections({T,renderer,scene,camera,ground,street,roadPhoto}) {
   const type=renderer.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType;
   const target=new T.WebGLRenderTarget(512,288,{type});
   const mirror=camera.clone(), projection=new T.Matrix4();
@@ -84,10 +92,15 @@ function streetReflections({T,renderer,scene,camera,ground,street}) {
   const enabled={value:0};
   street.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{
-      puddles:enabled, cityMirror:{value:target.texture}, mirrorVP:{value:projection}
+      asphaltPhoto:{value:roadPhoto},puddles:enabled, cityMirror:{value:target.texture}, mirrorVP:{value:projection}
     });
-    shader.fragmentShader='uniform sampler2D cityMirror; uniform mat4 mirrorVP; uniform float puddles;\n'+
-      shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader='uniform sampler2D asphaltPhoto; uniform sampler2D cityMirror; uniform mat4 mirrorVP; uniform float puddles;\n'+
+      shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        vec3 gravel=texture2D(asphaltPhoto,vCityWorld.xz/8.).rgb;
+        float roadPaint=smoothstep(.105,.32,max(diffuseColor.r,diffuseColor.g));
+        diffuseColor.rgb*=mix(.42+gravel*3.4,.62+gravel*1.7,roadPaint);
+      `).replace('#include <opaque_fragment>',`
         if (puddles > .5) {
           vec4 projected=mirrorVP*vec4(vCityWorld,1.);
           vec2 uv=projected.xy/projected.w*.5+.5;
@@ -125,4 +138,82 @@ function streetReflections({T,renderer,scene,camera,ground,street}) {
     renderer.shadowMap.autoUpdate=shadows;
     ground.visible=true;
   };
+}
+
+// 高层窗户随观察位置反射环境。低层砖墙按实际米数平铺，玻璃区域保留独立粗糙度。
+function finishCityWindows(T,material,style,brick) {
+  const border=[[2,4],[8,9],[2,6],[7,10],[4,3],[2,2]][style];
+  const cols=style===5?8:16, rows=style===5?8:10;
+  material.customProgramCacheKey=()=> 'facade-'+style;
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.masonry={value:brick};
+    shader.uniforms.paneGrid={value:new T.Vector2(cols,rows)};
+    shader.uniforms.frameSize={value:new T.Vector2(border[0]*cols/512,border[1]*rows/512)};
+    shader.uniforms.isBrick={value:style===1||style===3?1:0};
+    shader.fragmentShader=`
+      uniform sampler2D masonry;
+      uniform vec2 paneGrid,frameSize;
+      uniform float isBrick;
+    `+shader.fragmentShader
+      .replace('#include <map_fragment>',`
+        #include <map_fragment>
+        vec2 windowUV=fract(vMapUv*paneGrid);
+        vec2 inner=min(windowUV,1.-windowUV)-frameSize;
+        float pane=smoothstep(-.013,.009,min(inner.x,inner.y));
+        vec2 facadeUV=vec2(vCityWorld.x+vCityWorld.z,vCityWorld.y);
+        vec3 stone=texture2D(masonry,facadeUV/vec2(3.5,3.5)).rgb;
+        float grit=dot(stone,vec3(.33));
+        vec3 wall=mix(diffuseColor.rgb*(.78+grit*1.5),
+            mix(stone,diffuseColor.rgb,.32),isBrick);
+        float runoff=.93+.07*sin(4.5*facadeUV.x+11.*grit);
+        float reveal=.54+.46*smoothstep(.0,.056,min(inner.x,inner.y));
+        float blinds=.95+.05*sin(windowUV.y*151.);
+        diffuseColor.rgb=mix(wall*runoff,diffuseColor.rgb*reveal*blinds,pane);
+      `)
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor=mix(.89,.145+.08*grit,pane);
+      `)
+      .replace('#include <metalnessmap_fragment>',`
+        #include <metalnessmap_fragment>
+        metalnessFactor=mix(.025,.39,pane);
+      `);
+  };
+}
+
+// 每层逃生梯只绘制一个实例，随所属楼层一起下沉。
+function fireEscapeGeometry(T) {
+  const parts=[];
+  function bar(x,y,z,w,h,d,angle=0) {
+    parts.push(new T.BoxGeometry(w,h,d).rotateX(angle).translate(x,y,z));
+  }
+  bar(0,0,0,1.17,.096,4.8);
+  for(let i=-8;i<=8;i++) bar(.56,.51,i*.29,.035,1,.035);
+  for(const y of [.41,1])bar(.56,y,0,.058,.055,4.8);
+  for(const z of [-2.36,2.36])bar(0,1,z,1.17,.057,.054);
+  for(const x of [-.33,.28]) {
+    bar(x,1.7,0,.064,4.81,.085,-Math.PI/4);
+    bar(x,2.48,0,.04,4.81,.05,-Math.PI/4);
+  }
+  for(let i=0;i<16;i++)bar(0,i*.2125,1.7-i*.2125,.68,.044,.24);
+  return T.mergeGeometries(parts);
+}
+
+// 穿插方向不同的叶簇，透出天空和建筑，避免整块多面体树冠。
+function streetFoliage(T,texture) {
+  const leafMap=texture(256,256,c=>{
+    for(let i=0;i<460;i++){
+      const a=i*2.4,r=110*Math.sqrt(i/460);
+      const x=128+r*Math.cos(a),y=128+r*Math.sin(a);
+      c.fillStyle='hsl('+(76+14*Math.sin(i))+',24%,'+(29+22*(1-y/256)+11*Math.sin(i*31))+'%)';
+      c.beginPath();c.ellipse(x,y,3+Math.abs(Math.sin(i*37))*4,10,a,0,2*Math.PI);c.fill();
+    }
+  });
+  const mat=new T.MeshLambertMaterial({map:leafMap,alphaTest:.42,side:T.DoubleSide});
+  const parts=[];
+  for(let i=0;i<7;i++) {
+    parts.push(new T.PlaneGeometry(2.1,2.12).rotateX((i%3-1)*.73).rotateY(i*2.4)
+      .translate(.34*Math.cos(i*2.4),.12*(i%3),.34*Math.sin(i*2.4)));
+  }
+  return {mat,geo:T.mergeGeometries(parts)};
 }
