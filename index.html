@@ -1747,7 +1747,8 @@
 
     function buildLeg(s) {
       const leg=group(body,s*.139,1.02,0), knee=group(leg,0,-.506,0);
-      legs.push({leg,knee});
+      const ankle=group(knee,0,-.39,0);
+      legs.push({leg,knee,ankle,heel:-.112,forefoot:.228});
       shell(leg,graphite,[[-.516,.098,.098],[-.263,.12,.117],[-.057,.113,.115],[.033,.092,.1]]);
 
       shell(leg,red,[[-.41,.105,.115],[-.33,.117,.124],[-.14,.134,.139],
@@ -1783,12 +1784,13 @@
         plate(knee,red,mirror([[0,-.114,.156],[.046,-.094,.131],[.057,-.231,.134],
           [0,-.378,.139]]),1,f);
       }
-      shell(knee,graphite,[[-.51,.105,.17,.058],[-.477,.11,.18,.061],[-.447,.099,.156,.044]]);
-      shell(knee,red,[[-.477,.11,.183,.066],[-.428,.109,.178,.062],[-.392,.091,.113,.003],[-.349,.08,.095]]);
-      cylinder(knee,white,0,-.508,0,.078,.021);
+      shell(ankle,graphite,[[-.12,.105,.17,.058],[-.087,.11,.18,.061],[-.057,.099,.156,.044]]);
+      shell(ankle,red,[[-.087,.11,.183,.066],[-.038,.109,.178,.062],[-.002,.091,.113,.003],[.041,.08,.095]]);
+      cylinder(ankle,white,0,-.118,0,.078,.021);
       bake(leg);
       bake(knee);
-      addJet(knee,-.516);
+      bake(ankle);
+      addJet(ankle,-.126);
     }
     function addJet(parent,y) {
       const plume=group(parent,0,y,0);
@@ -1890,7 +1892,7 @@
         legs[i].leg.rotation.set(i===0 ? -.28 : .09,0,sides[i]*.085);
         legs[i].knee.rotation.x=.17;
       });
-      suit?.pose(false,false);
+      suit?.pose(false);
     }
     function render() {
       sky.position.copy(camera.position);
@@ -2361,36 +2363,50 @@
       T,enemies,hero,beast:models.beast,damage,hurtPlayer,curb,move,blocked,targetOf,chest,shoot,flash,audio
     });
 
-    let stride=0;
+    const gait=createGroundGait(T,body,legs);
+    let curbLift=0;
     function animateArmor(dt,moving,fast) {
-      const run=fast?1.15:1;
-      if (moving) stride+=dt*12*run;
-      const walk=moving && !fly && hero.position.y<=support+.01;
-      const cycle=walk?sin(stride):0;
-      const tilt=fly && moving ? (fast?.85:.5) : walk?.07:0;
       hero.rotation.y=PI+yaw;
-      body.rotation.x=damp(body.rotation.x,tilt,10,dt);
       const curbHeight=curb(hero.position);
-      body.position.y=fly ? sin(time*3)*.04 : abs(cycle)*.048+max(0,curbHeight-hero.position.y);
+      const grounded=!fly && hero.position.y<=support+.01;
+      const cycle=gait.update(dt,hero,grounded,fast);
+      if (!grounded) {
+        curbLift=0;
+        const tilt=fly && moving ? (fast?.85:.5) : 0;
+        body.rotation.x=damp(body.rotation.x,tilt,10,dt);
+        body.position.lerp(vec(0,fly ? sin(time*3)*.04 : 0,0),1-exp(-18*dt));
+      } else {
+        // 路沿有 16 厘米高差，只平滑装甲的显示高度。
+        curbLift=damp(curbLift,max(0,curbHeight-hero.position.y),18,dt);
+        body.position.y+=curbLift;
+      }
       head.rotation.x=-pitch*.7-body.rotation.x*.86;
-      torso.rotation.y=cycle*.066;
+      // 肩部与骨盆反向转动，头部保持朝向准星。
+      const {motion,run}=gait;
+      torso.rotation.y=lerp(.095,.15,run)*cycle-body.rotation.y;
+      head.rotation.y=-.095*cycle;
       torso.rotation.x=.008*sin(time*3);
       const aimArms=firing || handCd>.035;
       for (let i=0;i<2;i++) {
-        const s=sides[i], {leg,knee}=legs[i], {arm,elbow}=arms[i];
+        const s=sides[i], {leg,knee,ankle}=legs[i], {arm,elbow}=arms[i];
         const swing=cycle*s;
-        leg.rotation.x=damp(leg.rotation.x,fly ? .12+i*.16 : -.52*swing,18,dt);
-        leg.rotation.z=s*(fly?.12:.061);
-        knee.rotation.x=damp(knee.rotation.x,fly ? .25+i*.19 : max(0,-swing)*.52,18,dt);
+        if (!grounded) {
+          leg.rotation.x=damp(leg.rotation.x,fly ? .12+i*.16 : 0,18,dt);
+          leg.rotation.z=damp(leg.rotation.z,s*(fly?.12:.061),18,dt);
+          knee.rotation.x=damp(knee.rotation.x,fly ? .25+i*.19 : 0,18,dt);
+          ankle.rotation.set(damp(ankle.rotation.x,fly?.46:0,18,dt),0,0);
+        }
         const spread=suit ? (aimArms ? -.31 : fly ? .16 : -.13) : (aimArms ? .045 : fly ? .45 : .18);
         arm.rotation.z=damp(arm.rotation.z,s*spread,18,dt);
-        const angle=aimArms ? -PI/2-pitch-body.rotation.x : fly ? .37 : .56*swing+.06;
-        arm.rotation.x=damp(arm.rotation.x,angle,aimArms?36:19,dt);
-        elbow.rotation.x=damp(elbow.rotation.x,aimArms?0:fly?-.07:-.27-max(0,-swing)*.48,25,dt);
+        const swingAngle=.06+motion*lerp(.08,.32,run)+lerp(.35,.72,run)*swing;
+        const elbowAngle=-.27-motion*lerp(.17,1.04,run)+lerp(.14,.21,run)*swing;
+        const angle=aimArms ? -PI/2-pitch-body.rotation.x : fly ? .37 : swingAngle;
+        arm.rotation.x=damp(arm.rotation.x,angle,aimArms?36:32,dt);
+        elbow.rotation.x=damp(elbow.rotation.x,aimArms?0:fly?-.07:elbowAngle,25,dt);
         jets[i].visible=fly && !diving;
         jets[i].scale.y=(fast?1.62:1)*(.9+sin(time*58+i)*.098);
       }
-      suit?.pose(aimArms,fly);
+      suit?.pose(aimArms);
       contact.visible=hero.position.y-support<7;
       contact.position.set(hero.position.x,max(curbHeight,support)+.018,hero.position.z);
       armorShadow.opacity=.82*max(0,1-(hero.position.y-support)/7);
@@ -2545,10 +2561,12 @@
       time=kills=hitFlash=beamTime=0;
       restoreArmor();
       fly=false;
-      vy=hold=yaw=stride=0;
+      vy=hold=yaw=0;
       pitch=-.052;
       hero.position.set(0,0,0);
       hero.rotation.set(0,PI,0);
+      gait.reset(hero.position);
+      curbLift=0;
       body.rotation.set(0,0,0);
       body.visible=true;
       torso.rotation.set(0,0,0);
