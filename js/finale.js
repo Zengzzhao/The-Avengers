@@ -1,5 +1,5 @@
 // 最终战只使用模拟时间。异步加载只填充模型缓存，出场、施法、胜负都在主循环内推进。
-function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,
+function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,captain,
                        hurtPlayer,restore,clearHostiles,flash,impact,audio,direction,$}) {
   const stones=[
     ['空间',0x409fff,'传送门 · 留意蓝色出口',.85],
@@ -34,6 +34,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
   const canRevive=()=>state==='duel' && !revived;
   const chestOfBoss=()=>enemy.g.position.clone().add(v(0,2.2));
   function preload() {
+    captain.preload();
     if(loading || model)return;
     loading=true;
     new T.GLTFLoader().loadAsync('./assets/thanos.glb').then(asset=>{
@@ -104,6 +105,8 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
   }
   function reset() {
     clearEffects();
+    captain.reset();
+    $('ally').hidden=true;
     if(enemy) {
       scene.remove(enemy.g);
       enemies.splice(enemies.indexOf(enemy),1);
@@ -151,6 +154,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     delay=1.35;
     volley=1;
     panel.hidden=false;
+    $('ally').hidden=false;
     portal(g.position,1.5);
     audio.play('slam');
     announce('无限手套已激活 · 装甲修复完成',1.25);
@@ -170,6 +174,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
   }
   function defeat() {
     state='won';
+    $('ally').hidden=true;
     clearEffects();
     clearHostiles();
     panel.hidden=true;
@@ -340,7 +345,11 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
       else if(failed && location.protocol!=='file:' && (retry-=dt)<=0)preload();
       return;
     }
-    if(state==='won'){model.animateDeath(dt);return}
+    if(state==='won'){
+      model.animateDeath(dt);
+      captain.update(dt,enemy,destination);
+      return;
+    }
     time+=dt;
     stun=Math.max(0,stun-dt);
     freeze=Math.max(0,freeze-dt);
@@ -353,6 +362,9 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     if(!history.length || time-history[history.length-1].time>=.1)history.push({time,hp:enemy.hp});
     while(history.length>1 && history[1].time<=time-4)history.shift();
     pursue(dt);
+    if(!freeze)captain.update(dt,enemy,destination);
+    // 队友可能在本帧击败灭霸。胜利后停止处理剩余的技能和伤害。
+    if(state==='won')return;
     if(grace>0) {
       grace=Math.max(0,grace-dt);
       return;
@@ -390,6 +402,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     }
     if(state==='won')return '灭霸已击败 · 任务完成';
     if(state!=='duel')return '';
+    $('allyAction').textContent=captain.status();
     $('titanHp').textContent=enemy.hp+' / '+maxHp;
     $('titanPhase').textContent=['','I','II','III'][phase];
     meter.style.transform='scaleX('+enemy.hp/maxHp+')';

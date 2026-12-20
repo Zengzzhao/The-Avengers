@@ -1,5 +1,5 @@
 // 同一层 HUD 绘制目标标签与雷达。视野外用方位箭头，建筑后用虚线提示。
-function createTracker({T,canvas,hero,camera,enemies,damage}) {
+function createTracker({T,canvas,hero,camera,enemies,damage,captain}) {
   const ctx=canvas.getContext('2d'), point=new T.Vector3(), ray=new T.Vector3();
   const ta=2*Math.PI;
   const contacts=[];
@@ -43,6 +43,8 @@ function createTracker({T,canvas,hero,camera,enemies,damage}) {
       alive.push(t);
     }
     const radius=compact?42:Math.min(79,Math.round(h*.092));
+    const ally=captain.group.visible?captain.group.position:null;
+    if(ally)range=Math.max(range,Math.ceil(ally.distanceTo(hero.position)/25)*25);
     const pad=Math.max(20,Math.min(62,w*.03));
     const cx=pad+radius,cy=pad+radius+(compact?48:65);
     ctx.save();
@@ -69,12 +71,31 @@ function createTracker({T,canvas,hero,camera,enemies,damage}) {
       ctx.stroke();ctx.fill();
     }
     ctx.font='bold 11px monospace';ctx.textAlign='center';
+    if(ally) {
+      const dx=ally.x-hero.position.x,dz=ally.z-hero.position.z;
+      const k=(radius-6)/range;
+      ctx.fillStyle='#71ffce';
+      ctx.fillText('★',(dx*c-dz*s)*k,(dx*s+dz*c)*k+4);
+    }
     ctx.fillStyle='#d0f6ff';ctx.shadowColor='#02090e';ctx.shadowBlur=3;
     ctx.fillText(range+' m',0,radius+14);
     ctx.restore();
     if(mode===1)return;
 
     const occupied=[{x:cx,y:cy,width:2*radius+8,height:2*radius+30}];
+    if(ally) {
+      point.copy(ally);point.y+=2.83;
+      point.project(camera);
+      const x=(1+point.x)*w/2,y=(1-point.y)*h/2;
+      if(Math.abs(point.z)<1 && x>42 && x<w-42 && y>14 && y<h-14) {
+        ctx.save();
+        ctx.fillStyle='#021e25cc';ctx.fillRect(x-39,y-10,78,20);
+        ctx.fillStyle='#8fffd8';ctx.font='bold 12px sans-serif';ctx.textAlign='center';
+        ctx.fillText('★ 美国队长',x,y+4);
+        ctx.restore();
+        occupied.push({x,y,width:78,height:20});
+      }
+    }
     const clamp=T.MathUtils.clamp;
     const inside=(x,y,width)=>occupied.some(b=>Math.abs(x-b.x)<(b.width+width)/2+4&&Math.abs(y-b.y)<b.height/2+11);
     ctx.font='bold 11px monospace';ctx.textAlign='center';

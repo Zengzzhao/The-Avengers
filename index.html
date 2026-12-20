@@ -205,6 +205,12 @@
       padding: .85em 1.35em;
     }
     .reading { gap: .7em; letter-spacing: .09em }
+    #ally { position:absolute; left:0; bottom:calc(100% + .55em); padding:.46em .9em;
+      background:linear-gradient(90deg,#06292dd9,#0419229c); border-left:2px solid #68ffcd;
+      font-size:.92em; color:#87ffda; white-space:nowrap }
+    #ally span { color:white; margin-left:1em }
+    #repair { font-size:.86em; letter-spacing:0; color:var(--ice) }
+    #repair.active { color:#7dffd1 }
     .reading svg { width: 2.45em; color: var(--hp) }
     .reading strong { margin-left: auto; font: bold italic 2em var(--mono); color: var(--hp) }
     .bar { height: 6px; width: 100%; background: #9bcfe641; margin: .7em 0 .8em; transform: skewX(-17deg) }
@@ -323,9 +329,10 @@
       <path id="hitMark" d="M10 10 17 17M35 35 42 42M10 42 17 35M35 17 42 10" stroke="#ffca6a" stroke-width="2.6"/>
     </svg>
     <div id="stats">
+      <div id="ally" hidden>★ 美国队长<span id="allyAction"></span></div>
       <div class="reading">
         <svg viewBox="0 0 48 44"><use href="#reactor"/></svg>
-        装甲完整度 <strong id="health">100%</strong>
+        装甲完整度 <span id="repair" hidden></span><strong id="health">100%</strong>
       </div>
       <div class="bar"><i id="healthBar"></i></div>
       <div class="telemetry"><span id="mode">地面</span> / 高度 <span id="altitude">0.0 m</span></div>
@@ -401,6 +408,7 @@
     <div class="credit" id="credit" hidden>
       <a href="https://sketchfab.com/3d-models/iron-man-16848ba0aa564fa1aa68f6b64c82e81f" target="_blank" rel="noopener">IRON MAN · shamus</a>
       · <a href="https://sketchfab.com/3d-models/thanos-4k-retextured-33a76fa5ad654715acc2eef792f6832a" target="_blank" rel="noopener">Thanos · JonnyMANSON</a>
+      · <a href="https://sketchfab.com/3d-models/avengers-endgame-df0ab2d8550b430e96819e1d3967bdcf" target="_blank" rel="noopener">Avengers - Endgame · Veysel Gök</a>
       · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · 骨骼与材质已调整
     </div>
   </main>
@@ -428,6 +436,7 @@
   <script src="./js/pedestrians.js"></script>
   <script src="./js/combat.js"></script>
   <script src="./js/thanos.js"></script>
+  <script src="./js/captain.js"></script>
   <script src="./js/finale.js"></script>
   <script src="./js/wreckage.js"></script>
   <script>
@@ -1900,6 +1909,8 @@
     // 步兵、战车和巨兽的生命值与定位标签共用同一份状态。
     const enemies=[], shots=[], effects=[];
     const MAX_HP=100, ENEMY_HP=75;
+    const REPAIR_DELAY=4, REPAIR_RATE=20;
+    let repairWait=0,repairCredit=0;
     let hp=MAX_HP, kills=0, fly=false, vy=0, hold=0;
     let yaw=0, pitch=-.052, firing=false, handCd=0, armSide=0;
     let beamCd=0, missileCd=0, damageFlash=0, hitFlash=0;
@@ -1928,7 +1939,8 @@
 
 
     const wreckage=createWreckage({T,scene,hero,damage,audio,flash,spark,impact,curb,blocks,glowMap,crowd});
-    const tracker=createTracker({T,canvas:$('tracking'),hero,camera,enemies,damage});
+    const captain=createCaptain({T,scene,hero,reflection,damage,curb,floorBelow,move,blocked,hit,flash,spark,audio,glowMap});
+    const tracker=createTracker({T,canvas:$('tracking'),hero,camera,enemies,damage,captain});
     function direction() {
       return vec(-sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch));
     }
@@ -2039,10 +2051,10 @@
         spark(p,v,.24+Math.random()*.42,.04+Math.random()*.065,i%2?0xff812e:0xffdf83,15);
       }
     }
-    function hit(e,amount,impulse) {
+    function hit(e,amount,impulse,fromAlly=false) {
       if(e.hp<=0)return;
       e.hp=Math.max(0,e.hp-amount);
-      hitFlash=.16;
+      if(!fromAlly)hitFlash=.16;
       if(e.hp>0) {
         impact(targetOf(e));
         audio.play('hit',e.g.position.distanceTo(hero.position));
@@ -2074,6 +2086,7 @@
 
     let beamLength=80;
     function beam() {
+      interruptRepair();
       audio.play('beam');
       beamCd=BEAM_DELAY;
       const p=emitter(),d=aim(p);
@@ -2130,6 +2143,7 @@
       shots.splice(i,1);
     }
     function handCannon() {
+      interruptRepair();
       audio.play('shot');
       handCd=.18;
       armSide=1-armSide;
@@ -2138,6 +2152,7 @@
       shoot('hand',p,aim(p).multiplyScalar(95));
     }
     function missile() {
+      interruptRepair();
       audio.play('missile');
       missileCd=MISSILE_DELAY;
       const center=hero.position;
@@ -2202,8 +2217,29 @@
     }
 
     const path=new T.Line3(), closest=vec();
+    function interruptRepair() {
+      repairWait=REPAIR_DELAY;
+      repairCredit=0;
+    }
+    function restoreArmor() {
+      hp=MAX_HP;
+      repairWait=repairCredit=damageFlash=handCd=beamCd=missileCd=0;
+    }
+    function repairArmor(dt) {
+      if(hp<=0 || hp>=MAX_HP)return;
+      if(repairWait>0) {
+        repairWait=max(0,repairWait-dt);
+        return;
+      }
+      // 累积小数部分，让不同帧率下的恢复速度一致，血量保持整数。
+      repairCredit+=dt*REPAIR_RATE;
+      const points=Math.floor(repairCredit);
+      repairCredit-=points;
+      hp=min(MAX_HP,hp+points);
+    }
     function hurtPlayer(amount,incoming) {
       if(hp<=0 || finale.won)return 0;
+      interruptRepair();
       const lost=Math.min(hp,amount);
       hp-=lost;
       damageFlash=1;
@@ -2318,7 +2354,7 @@
     }
     const finale=createFinale({
       T,scene,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,hurtPlayer,
-      restore(){hp=MAX_HP;damageFlash=handCd=beamCd=missileCd=0},
+      captain,restore:restoreArmor,
       clearHostiles,flash,impact,audio,direction,$
     });
     const enemyFlight=createEnemyFlight({
@@ -2463,7 +2499,11 @@
       hudTimer=.05;
       $('health').textContent=hp+'%';
       $('healthBar').style.transform='scaleX('+hp/MAX_HP+')';
-      $('hud').style.setProperty('--hp',hp<=28?'#ff7857':'var(--ice)');
+      const repairing=hp>0 && hp<MAX_HP && !repairWait;
+      $('repair').hidden=hp<=0 || hp>=MAX_HP;
+      $('repair').classList.toggle('active',repairing);
+      $('repair').textContent=repairing?'修复中':'修复 '+repairWait.toFixed(1)+'s';
+      $('hud').style.setProperty('--hp',repairing?'#7dffd1':hp<=28?'#ff7857':'var(--ice)');
       $('altitude').textContent=hero.position.y.toFixed(1)+' m';
       $('mode').textContent=diving?'快速降落':fly?'悬停 / 飞行':hero.position.y>support?'跳跃':support>0?'平台':'地面';
       $('kills').textContent=kills+' / '+(spawns.length+1);
@@ -2483,6 +2523,7 @@
         if (!finale.locked && firing && handCd<=0) handCannon();
         enemyFlight.update(dt,time);
         updateShots(dt);
+        repairArmor(dt);
         damage.update(dt);
         wreckage.update(dt);
         crowd.update(dt);
@@ -2501,8 +2542,8 @@
       tracker.reset();
       diving=landingRing.visible=false;
       support=landingTime=0;
-      time=kills=handCd=beamCd=missileCd=damageFlash=hitFlash=beamTime=0;
-      hp=MAX_HP;
+      time=kills=hitFlash=beamTime=0;
+      restoreArmor();
       fly=false;
       vy=hold=yaw=stride=0;
       pitch=-.052;

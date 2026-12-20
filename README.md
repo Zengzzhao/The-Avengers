@@ -26,6 +26,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 ## 战斗与场景破坏
 
+- **脱战修复** 连续 4 秒没有开火、也没有受到伤害，钢铁侠会每秒恢复 20 点装甲，直至满血。左下角显示修复倒计时，开始恢复时血条变绿。开火或受伤会重新计时。移动、飞行和队友攻击不会打断修复。暂停和时间冻结期间，修复计时也会暂停。
 - **受击反馈** 随来弹方向显示红色晕影。装甲完整度降至 28% 或更低时边缘持续脉动。系统启用「减少动态效果」时会关闭受击震动和低血量脉动。
 - **街区地标** 从出生点沿主街向前，左边是有钟面和拱窗的车站，右前方的高塔带有悬挑停机坪。周边街区还分布着退台办公楼和带弧形玻璃顶的高层建筑。
 - **敌人** 步兵 75 点生命，飞行战车 100 点，巨兽 1,100 点。敌人会预判玩家移动方向，紫光提示即将射击。
@@ -39,6 +40,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 首波 20 个目标全部击败后，装甲恢复至 100%，武器冷却清零。灭霸从蓝色传送门入场，生命值为 3,600。在生命降至 65% 和 30% 时进入下一阶段，移动加快，施法和齐射间隔缩短。屏幕上方显示阶段、血量、当前宝石和倒计时，雷达上的大号金色菱形指向真身。
 
+**美国队长** 在最终战自动加入，雷达上的绿色星标指示他的位置，左下角显示武器状态。他会跟随钢铁侠换位，交替投掷盾牌和雷神之锤，命中分别造成 45 点和 75 点伤害。武器击中灭霸或撞到障碍物后自动飞回手中。队长的攻击也能帮助打断时间回溯。他不占用敌方目标名额，无需玩家操控。
+
 **原地复活** 每局仅在灭霸战中可用一次。首次阵亡后点击「原地复活」，装甲恢复至 100%，武器冷却清零，空中复活时自动悬停。灭霸保留当前血量和阶段，街区破坏也会保留。复活会清除敌弹、幻象和持续技能，灭霸在 3 秒后恢复攻击。再次阵亡后点击「重新部署」从首波开始。
 
 | 宝石 | 攻击方式 | 应对方法 |
@@ -50,7 +53,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | 绿 · 时间 | 冻结玩家和弹道 1.1 秒，按约 4 秒前的血量回溯，最多回血 3 次，每次上限 275 点 | 蓄力期间累计造成 150 点伤害可打断，可配合胸口炮和手心炮 |
 | 橙 · 灵魂 | 命中后按实际伤害的 6 倍恢复生命 | 在橙色冲击抵达前飞出标记范围 |
 
-灭霸模型在第 14 次击败时开始预载。如果出现加载提示，请确认使用 HTTP 打开，且保留了 `assets/thanos.glb`。HTTP 加载失败时游戏会自动重试。
+击败第 14 个目标时，游戏开始预载灭霸和美国队长。如果出现加载提示，请确认使用 HTTP 打开，且保留了 `assets/thanos.glb` 和 `assets/captain.glb`。队长加载失败时会单独重试，最终战仍会继续。
 
 ## 操作指南
 
@@ -90,6 +93,8 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | 飞行速度与跟随镜头 | `updatePlayer()`、`followCamera()` |
 | 敌人出生点、巨兽追踪和冲锋 | `spawns`、[js/combat.js](./js/combat.js) |
 | 灭霸骨骼、幻象、六颗宝石与阶段切换 | [js/thanos.js](./js/thanos.js)、[js/finale.js](./js/finale.js) |
+| 美国队长的跟随、投掷和召回 | [js/captain.js](./js/captain.js) |
+| 装甲修复延迟与恢复速度 | `REPAIR_DELAY`、`REPAIR_RATE`、`repairArmor()` |
 | 爆炸、坠落和地面碰撞 | [js/wreckage.js](./js/wreckage.js) |
 | 路人行走与避险 | [js/pedestrians.js](./js/pedestrians.js) |
 | 武器冷却与命中判定 | `BEAM_DELAY`、`MISSILE_DELAY`、`beam()`、`updateShots()` |
@@ -105,6 +110,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 | 资源 | 来源与许可 |
 | --- | --- |
+| `assets/captain.glb` | [Avengers - Endgame](https://sketchfab.com/3d-models/avengers-endgame-df0ab2d8550b430e96819e1d3967bdcf) by [Veysel Gök](https://sketchfab.com/veysel.gok.vg)，原文件元数据标注 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。提取队长、盾牌、雷神之锤及相应贴图，调整尺寸、材质和武器旋转中心，新增躯干与手臂骨骼和蒙皮。 |
 | `vendor/three.r170.min.js` | [Three.js 0.170.0](https://github.com/mrdoob/three.js/tree/r170)，含 GLTFLoader、RGBELoader 和 mergeGeometries，[MIT 许可](./vendor/three.LICENSE.txt) |
 | `assets/taxi.glb`、`sedan.glb`、`ambulance.glb` | [Kenney Car Kit](https://kenney.nl/assets/car-kit)，[GLB 来源](https://github.com/Papyszoo/CC0-Public-Domain-Models/tree/6eff5b79357bff6bf9b578f7a50b29d8cb42ed74/packs/kenney-car-kit/models)，CC0 |
 | `assets/asphalt-nor_gl.jpg`、`asphalt-rough.jpg` | [Poly Haven · Asphalt 02](https://polyhaven.com/a/asphalt_02)，1K 法线与粗糙度贴图，[CC0](https://polyhaven.com/license) |

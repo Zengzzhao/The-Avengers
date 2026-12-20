@@ -84,6 +84,9 @@ function createCombatAudio() {
     stone4: [0,.34,.68,1.02].map(t=>['triangle',960,280,.13,.23,t]),
     stone5: [['sine',115,325,.92,.21],['sine',510,325,.92,.16]],
     freeze: [['noise',6100,190,1,.27],['sine',870,68,1,.22]],
+    shieldThrow: [['noise',850,4800,.25,.18],['sine',1280,820,.28,.12]],
+    hammerThrow: [['noise',220,3100,.37,.3],['triangle',230,64,.42,.21]],
+    catchWeapon: [['noise',3800,440,.13,.2],['sine',1580,980,.24,.1],['sine',680,560,.18,.09]],
     win: [523,659,784,1047].map((f,i)=>['triangle',f,f,.65,.2,i*.14])
   };
   function play(name, distance=0) {
