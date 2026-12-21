@@ -1,0 +1,9 @@
+Spider-man (Spider-man: No way Home) - Integrated Suit
+Author: Spiderware (https://sketchfab.com/Spiderware)
+Source: https://sketchfab.com/3d-models/spider-man-spider-man-no-way-home-2cb11e591cc44357bffc6e23931a78e2
+License: CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/)
+Obtained via: https://github.com/victor-kiss/spider-man-3DUI (public/models/spider-man_spider-man_no_way_home.glb)
+
+Modifications in this project:
+- Hidden unused prop meshes (manhole, static web props) during normal gameplay.
+- Integrated with Three.js AnimationMixer, environment reflections (rooftop.hdr), dynamic materials, web-swinging IK/procedural pose blending, and combat VFX.

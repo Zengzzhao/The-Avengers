@@ -347,9 +347,18 @@ function createDamageSystem({T,scene,blocks,objects,curb,impact,audio,hero,textu
   }
   function strike(surface,kind) {
     const {object:o,p,normal}=surface;
+    const isWeb=kind==='web'||kind==='webHoming'||kind==='webStrike';
+    if (isWeb) {
+      // 蜘蛛侠的蛛丝绝不破坏大楼或引爆车辆：只溅起轻白丝屑与微声效！
+      impact(p,false,true);
+      lamp.position.copy(p).addScaledVector(normal,1);
+      lamp.intensity=18;
+      audio.play('thwip',hero.position.distanceTo(p));
+      return;
+    }
     const heavy=kind==='beam'||kind==='missile'||kind==='ram';
-    const damage={ram:180,beam:170,missile:110,hand:25,enemy:8}[kind];
-    if(o && !o.falling) o.hp-=damage;
+    const damage={ram:360,beam:360,missile:120,hand:32,enemy:0}[kind]||0;
+    if(o && !o.falling && damage>0) o.hp-=damage;
     const destroyed=o && !o.falling && o.hp<=0;
     const big=heavy||destroyed;
     impact(p,big);
@@ -441,7 +450,7 @@ function createDamageSystem({T,scene,blocks,objects,curb,impact,audio,hero,textu
         }
       }
       o.falling=false;
-      o.hp=o.car?50:150;
+      o.hp=o.car?100:360;
     }
     falling.clear();
     for(const o of smoke) o.visible=false;

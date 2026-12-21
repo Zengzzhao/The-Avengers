@@ -107,6 +107,8 @@ function createEnemyFlight({T,enemies,hero,beast,curb,move,blocked,targetOf,ches
       const p=e.g.position,d=hero.position.clone().sub(p),dist=d.length();
       if(!e.boss && dist>110)continue;
       if(!e.boss){
+        const webSlow=e.webbed>0?.28:1;
+        if(e.webbed>0)e.webbed=Math.max(0,e.webbed-dt);
         const horizontal=Math.hypot(d.x,d.z);
         const angle=Math.atan2(d.x,d.z);
         e.g.rotation.y=angle;
@@ -114,7 +116,7 @@ function createEnemyFlight({T,enemies,hero,beast,curb,move,blocked,targetOf,ches
         const approach=horizontal>(e.air?18:11)?1:horizontal<5?-.5:0;
         const lateral=side*(e.air ? .86 : .46);
         const step=new T.Vector3(Math.sin(angle)*approach+Math.cos(angle)*lateral,0,
-          Math.cos(angle)*approach-Math.sin(angle)*lateral).multiplyScalar(dt*(e.air?7.8:4.1));
+          Math.cos(angle)*approach-Math.sin(angle)*lateral).multiplyScalar(dt*(e.air?7.8:4.1)*webSlow);
         move(p,step,e.air?1.5:.49);
         if(e.air){
           const y=hero.position.y+6+2*Math.sin(time*1.6+e.phase);
@@ -129,7 +131,8 @@ function createEnemyFlight({T,enemies,hero,beast,curb,move,blocked,targetOf,ches
           p.y=curb(p)+Math.abs(stride)*.053;
         }
       }
-      e.t-=dt;
+      e.t-=dt*(e.webbed>0?.4:1);
+      if(e.boss && e.webbed>0)e.webbed=Math.max(0,e.webbed-dt);
       if(dist>(e.boss?136:e.air?64:49))continue;
       if(!e.warning && e.t<.38) {
         e.warning=true;

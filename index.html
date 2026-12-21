@@ -12,6 +12,10 @@
       --edge: clamp(22px, 4vw, 86px);
       --mono: "Cascadia Mono", Consolas, monospace;
     }
+    body.spidey {
+      --ice: #ff6b7a;
+      --amber: #ffd166;
+    }
     * { box-sizing: border-box }
     body {
       margin: 0;
@@ -122,12 +126,118 @@
       display: flex;
       align-items: center;
       gap: 18px;
-      margin: clamp(12px, 2.5vh, 30px) 0 clamp(34px, 7vh, 88px);
+      margin: clamp(10px, 2vh, 22px) 0 clamp(14px, 2.4vh, 26px);
       font-size: clamp(19px, 1.75vw, 37px);
       font-weight: 600;
       letter-spacing: .32em;
     }
     #subtitle::before { content: ""; width: 44px; height: 3px; background: var(--amber); box-shadow: 0 0 14px #ffb64877 }
+    .selector-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 clamp(10px, 1.6vh, 18px);
+    }
+    .hero-tab, .scene-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 15px;
+      background: #0613238c;
+      border: 1px solid #d8f2ff4f;
+      border-radius: 4px;
+      font-size: clamp(12px, .88vw, 14px);
+      font-weight: 700;
+      letter-spacing: .08em;
+      color: #d7ecfa;
+      transition: transform .15s, border-color .18s, background-color .18s, box-shadow .18s;
+    }
+    .hero-tab:hover, .scene-tab:hover { transform: translateY(-1px); border-color: #fff }
+    .hero-tab svg { width: 17px; height: 17px }
+    .hero-tab[aria-pressed=true][data-hero="ironman"] {
+      background: linear-gradient(120deg, #8e131ee0, #16263de0);
+      border-color: #ffca68;
+      color: #fff7e6;
+      box-shadow: 0 0 18px #ffbd583a;
+    }
+    .hero-tab[aria-pressed=true][data-hero="spiderman"] {
+      background: linear-gradient(120deg, #b8152ae6, #112a64e6);
+      border-color: #ff5c6d;
+      color: #fff;
+      box-shadow: 0 0 20px #ff3b504a;
+    }
+    .scene-tab {
+      padding: 6px 13px;
+      font-size: clamp(11px, .8vw, 13px);
+      color: #d4e8f7;
+    }
+    .scene-tab[aria-pressed=true] {
+      border-color: var(--amber);
+      background: #ffbd582b;
+      color: #fff6de;
+      box-shadow: 0 0 14px #ffbd5833;
+    }
+    .scene-tab[aria-pressed=true][data-scene="rain"] {
+      border-color: #64b5ff;
+      background: #3a7bff38;
+      color: #eaf6ff;
+      box-shadow: 0 0 14px #4ca8ff44;
+    }
+    .scene-tab[aria-pressed=true][data-scene="dawn"] {
+      border-color: #c8d8ff;
+      background: #7094cf3a;
+      color: #f4f8ff;
+    }
+    .scene-label { font-size: 12px; opacity: .78; letter-spacing: .12em; margin-right: 2px }
+    body.spidey #wordmarkIron { display: none !important }
+    body:not(.spidey) #wordmarkSpider { display: none !important }
+    body.spidey #start::before { background: linear-gradient(108deg, #ff5d6c, #c9182b 58%, #21469c 100%) }
+    body.spidey #start { color: #fff; text-shadow: 0 1px 4px #0007 }
+    body.spidey #start:enabled:hover { filter: brightness(1.12) drop-shadow(0 4px 18px #ff47575a) }
+    body.spidey #cover {
+      background:
+        linear-gradient(0deg, #0d050fdb, transparent 22%, transparent 82%, #18081440),
+        linear-gradient(90deg, #160711df 0%, #1d0917a8 24%, #100b2235 50%, transparent 66%);
+    }
+    body.spidey .brand svg { color: #ff5566 }
+    #senseFlash, #dodgeFlash, #boostFlash {
+      position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    }
+    #senseFlash {
+      background: radial-gradient(ellipse, transparent 48%, #ffd16655 78%, #ffdf80aa 100%);
+      box-shadow: inset 0 0 6vw #ffd16680;
+    }
+    #dodgeFlash {
+      background: radial-gradient(ellipse, transparent 36%, #64b5ff33 68%, #9eeaff88 100%);
+      box-shadow: inset 0 0 7vw #64b5ff88;
+    }
+    #boostFlash {
+      background: radial-gradient(ellipse, transparent 52%, #e8f7ff26 78%, #ffffff66 100%);
+      box-shadow: inset 0 0 5vw #bfe9ff66;
+    }
+    #speedLines {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      pointer-events: none; opacity: 0;
+    }
+    #combo {
+      position: absolute; right: var(--pad); top: calc(var(--pad) + 2.4em);
+      text-align: right; pointer-events: none; opacity: 0;
+      transition: opacity .2s;
+    }
+    #combo strong {
+      display: block; font: italic 900 2.3em/1 var(--mono); color: #ffd166;
+      text-shadow: 0 0 14px #ff4757aa, 0 2px 6px #000;
+    }
+    #combo small { letter-spacing: .16em; font-weight: 700; color: #ffe7ea }
+    #overdriveBadge, #sceneBadge {
+      display: inline-block; margin-left: .55em; padding: 1px 7px;
+      background: #ffd1662e; border: 1px solid #ffd166; border-radius: 3px;
+      color: #ffd166; font-size: .8em; letter-spacing: .06em;
+    }
+    #sceneBadge { background: #ffffff1a; border-color: #ffffff55; color: #eaf4ff }
+    .skill.active-mode { border-color: #ffd166; background: linear-gradient(90deg, #4b2b0a88, #2a1414cc) }
+    .skill.active-mode em, .skill.active-mode kbd { color: #ffd166; border-color: #ffd166 }
     #start {
       position: relative;
       isolation: isolate;
@@ -294,6 +404,10 @@
         <path fill="none" stroke="currentColor" stroke-width="2" d="M11 9H37L24 31Z"/>
         <path fill="currentColor" d="M16 12H32L24 25Z"/>
       </symbol>
+      <symbol id="spider" viewBox="0 0 48 48">
+        <path fill="currentColor" d="M24 13c-3 0-5 2.6-5 5.6 0 2 .9 3.6 2 4.5-2.1 1.7-3.4 5.4-3.4 9.5 0 5.4 2.9 9.4 6.4 9.4s6.4-4 6.4-9.4c0-4.1-1.3-7.8-3.4-9.5 1.1-.9 2-2.5 2-4.5 0-3-2-5.6-5-5.6Z"/>
+        <path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M20 19 10 12 6 3M28 19l10-7 4-9M19 23 8 20 3 13M29 23l11-3 5-7M19 28 9 30 4 40M29 28l10 2 5 10M20 33l-7 5-3 7M28 33l7 5 3 7"/>
+      </symbol>
       <symbol id="mouse" viewBox="0 0 24 28">
         <rect x="4" y="2" width="16" height="24" rx="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
         <path fill="currentColor" d="M11 4Q6 4.7 6 10V12H11Z"/>
@@ -303,19 +417,26 @@
   </svg>
   <div id="hud" hidden>
     <canvas id="tracking" aria-label="敌人方位、距离与血量"></canvas>
+    <canvas id="speedLines" aria-hidden="true"></canvas>
     <div id="damage"></div>
+    <div id="senseFlash"></div>
+    <div id="dodgeFlash"></div>
+    <div id="boostFlash"></div>
     <div class="mission">
-      <svg viewBox="0 0 48 44"><use href="#reactor"/></svg>
-      <div>曼哈顿防御行动<small>已击败 <b id="kills">0 / 21</b></small></div>
+      <svg viewBox="0 0 48 44" id="missionIcon"><use href="#reactor"/></svg>
+      <div>曼哈顿防御行动<small>已击败 <b id="kills">0 / 21</b><span id="sceneBadge">落日黄昏</span><span id="overdriveBadge" hidden>钢铁蜘蛛</span></small></div>
     </div>
     <div id="heading">
-      <span><span data-key="boost"></span> 加速</span>
-      <span><span data-key="descend"></span> 下降</span>
-      <span><span data-key="dive"></span> 速降</span>
+      <span><span data-key="boost"></span> <span id="boostHint">加速</span></span>
+      <span id="descendWrap"><span data-key="descend"></span> 下降</span>
+      <span><span data-key="dive"></span> <span id="diveHint">速降</span></span>
       <span><span data-key="radar"></span> 雷达</span>
+      <span>T 天气</span>
+      <span>1/2/Tab 换人</span>
       <span><span data-key="sound"></span> <span id="muteHint">静音</span></span>
       <span>Esc 暂停</span>
     </div>
+    <div id="combo"><strong id="comboNum">×2</strong><small>COMBO</small></div>
     <section id="finale" hidden>
       <header><strong>灭霸　<span id="titanPhase">I</span></strong><span id="stones"></span><span id="titanHp"></span></header>
       <div class="bar"><i id="titanBar"></i></div>
@@ -331,8 +452,8 @@
     <div id="stats">
       <div id="ally" hidden>★ 美国队长<span id="allyAction"></span></div>
       <div class="reading">
-        <svg viewBox="0 0 48 44"><use href="#reactor"/></svg>
-        装甲完整度 <span id="repair" hidden></span><strong id="health">100%</strong>
+        <svg viewBox="0 0 48 44" id="healthIcon"><use href="#reactor"/></svg>
+        <span id="healthLabel">装甲完整度</span> <span id="repair" hidden></span><strong id="health">100%</strong>
       </div>
       <div class="bar"><i id="healthBar"></i></div>
       <div class="telemetry"><span id="mode">地面</span> / 高度 <span id="altitude">0.0 m</span></div>
@@ -340,18 +461,19 @@
     <div id="skills">
       <div class="skill">
         <kbd aria-label="鼠标左键"><svg width="18" height="20"><use href="#mouse"/></svg></kbd>
-        手心炮 <em>左键</em>
+        <span id="handLabel">手心炮</span> <em id="handHint">左键</em>
       </div>
-      <div class="skill" id="beam"><kbd data-key="beam"></kbd>胸口炮 <em>就绪</em><div class="charge"><i></i></div></div>
-      <div class="skill" id="missile"><kbd data-key="missile"></kbd>追踪导弹 <em>就绪</em><div class="charge"><i></i></div></div>
+      <div class="skill" id="beam"><kbd data-key="beam"></kbd><span id="beamLabel">胸口炮</span> <em>就绪</em><div class="charge"><i></i></div></div>
+      <div class="skill" id="missile"><kbd data-key="missile"></kbd><span id="missileLabel">追踪导弹</span> <em>就绪</em><div class="charge"><i></i></div></div>
+      <div class="skill" id="overdrive" hidden><kbd>L</kbd><span>钢铁蜘蛛</span> <em>就绪</em><div class="charge"><i></i></div></div>
     </div>
   </div>
   <main id="cover">
     <header class="top">
       <div class="brand">
-        <svg viewBox="0 0 48 44"><use href="#reactor"/></svg>
-        <strong>STARK<small>INDUSTRIES</small></strong>
-        <span>J.A.R.V.I.S.</span>
+        <svg viewBox="0 0 48 44" id="brandIcon"><use href="#reactor"/></svg>
+        <strong id="brandName">STARK<small>INDUSTRIES</small></strong>
+        <span id="brandAI">J.A.R.V.I.S.</span>
       </div>
       <div class="settings">
         <button id="keySettings" aria-haspopup="dialog" aria-controls="keyDialog">按键设置</button>
@@ -370,8 +492,8 @@
       </div>
     </header>
     <section class="menu">
-      <h1 aria-label="IRON MAN">
-        <svg class="wordmark" viewBox="0 0 577 100" role="img" aria-label="IRON MAN">
+      <h1 aria-label="HERO">
+        <svg id="wordmarkIron" class="wordmark" viewBox="0 0 577 100" role="img" aria-label="IRON MAN">
           <defs>
             <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
               <stop stop-color="#fff"/><stop offset=".44" stop-color="#eaf5ff"/>
@@ -388,8 +510,27 @@
             <path d="M491 0H516L544 51V0H568V98H543L515 48V98H491Z"/>
           </g>
         </svg>
+        <svg id="wordmarkSpider" class="wordmark" viewBox="0 0 640 100" role="img" aria-label="SPIDER-MAN" hidden>
+          <defs>
+            <linearGradient id="spideyGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop stop-color="#fff0f2"/><stop offset=".38" stop-color="#ff6b7a"/>
+              <stop offset=".7" stop-color="#ff3b5c"/><stop offset="1" stop-color="#7eb8ff"/>
+            </linearGradient>
+          </defs>
+          <text x="10" y="79" fill="url(#spideyGrad)" stroke="#ffffff" stroke-width="1.4" font-family="'Arial Black', Arial, sans-serif" font-style="italic" font-weight="900" font-size="82" letter-spacing="2">SPIDER-MAN</text>
+        </svg>
       </h1>
       <p id="subtitle">曼哈顿防御行动</p>
+      <div class="selector-row" role="group" aria-label="选择英雄">
+        <button class="hero-tab" data-hero="ironman" aria-pressed="true"><svg viewBox="0 0 48 44"><use href="#reactor"/></svg>IRON MAN 钢铁侠</button>
+        <button class="hero-tab" data-hero="spiderman" aria-pressed="false"><svg viewBox="0 0 48 48"><use href="#spider"/></svg>SPIDER-MAN 蜘蛛侠</button>
+      </div>
+      <div class="selector-row" role="group" aria-label="选择场景氛围">
+        <span class="scene-label">纽约时段</span>
+        <button class="scene-tab" data-scene="sunset" aria-pressed="true">落日黄昏</button>
+        <button class="scene-tab" data-scene="rain" aria-pressed="false">雨夜霓虹</button>
+        <button class="scene-tab" data-scene="dawn" aria-pressed="false">黎明蓝调</button>
+      </div>
       <button id="start" disabled>
         <span id="action">装甲加载中</span>
         <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="3.1">
@@ -398,18 +539,31 @@
       </button>
       <p id="error" role="alert" hidden></p>
     </section>
-    <footer class="help">
+    <footer class="help" id="helpIron">
       <span class="control"><span class="keys"><kbd data-key="forward"></kbd><kbd data-key="left"></kbd><kbd data-key="back"></kbd><kbd data-key="right"></kbd></span>移动</span>
       <span class="control"><kbd data-key="jump"></kbd>跳跃 / 长按飞行</span>
       <span class="control"><svg width="22" height="26"><use href="#mouse"/></svg>瞄准 / 左键手心炮</span>
       <span class="control"><kbd data-key="beam"></kbd>胸口炮</span>
       <span class="control"><kbd data-key="missile"></kbd>追踪导弹</span>
+      <span class="control"><kbd>T</kbd>切天气</span>
+    </footer>
+    <footer class="help" id="helpSpider" hidden>
+      <span class="control"><span class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span>移动 / 撞墙爬楼</span>
+      <span class="control"><kbd>空格</kbd>跳 / 二段跳 / 爬楼</span>
+      <span class="control"><kbd>右键</kbd>按住蛛丝摆荡</span>
+      <span class="control"><kbd>Shift</kbd>闪避 / 完美闪避</span>
+      <span class="control"><kbd>F</kbd>飞跃弹射 / 震地</span>
+      <span class="control"><kbd>J</kbd>牵引飞踹</span>
+      <span class="control"><kbd>K</kbd>蛛丝风暴</span>
+      <span class="control"><kbd>L</kbd>钢铁蜘蛛</span>
+      <span class="control"><kbd>T</kbd>切天气</span>
     </footer>
     <div class="credit" id="credit" hidden>
       <a href="https://sketchfab.com/3d-models/iron-man-16848ba0aa564fa1aa68f6b64c82e81f" target="_blank" rel="noopener">IRON MAN · shamus</a>
+      · <a href="https://sketchfab.com/3d-models/spider-man-no-way-home-integrated-suit" target="_blank" rel="noopener">SPIDER-MAN · Spiderware</a>
       · <a href="https://sketchfab.com/3d-models/thanos-4k-retextured-33a76fa5ad654715acc2eef792f6832a" target="_blank" rel="noopener">Thanos · JonnyMANSON</a>
-      · <a href="https://sketchfab.com/3d-models/avengers-endgame-df0ab2d8550b430e96819e1d3967bdcf" target="_blank" rel="noopener">Avengers - Endgame · Veysel Gök</a>
-      · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · 骨骼与材质已调整
+      · <a href="https://sketchfab.com/3d-models/avengers-endgame-df0ab2d8550b430e96819e1d3967bdcf" target="_blank" rel="noopener">Avengers · Veysel Gök</a>
+      · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
     </div>
   </main>
   <dialog id="keyDialog" aria-labelledby="keyTitle" aria-describedby="keyHelp">
@@ -428,6 +582,8 @@
   <script src="./js/audio.js"></script>
   <script src="./js/controls.js"></script>
   <script src="./js/armor.js"></script>
+  <script src="./js/spiderman.js?v=8"></script>
+  <script src="./js/atmosphere.js"></script>
   <script src="./js/tracking.js"></script>
   <script src="./js/city.js"></script>
   <script src="./js/architecture.js"></script>
@@ -461,6 +617,8 @@
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
     renderer.shadowMap.enabled = true;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.shadowMap.type = T.PCFSoftShadowMap;
     renderer.outputColorSpace = T.SRGBColorSpace;
 
@@ -560,6 +718,11 @@
       console.warn('机甲文件未加载，使用内置模型',err);
       return null;
     });
+    const spideyFile=new T.GLTFLoader().loadAsync('./assets/spider-man.glb').catch(err=>{
+      console.warn('蜘蛛侠模型未加载，使用内置模型',err);
+      return null;
+    });
+    const mxAnimsFile=new T.GLTFLoader().loadAsync('./assets/mx-anims.glb?v=2').catch(()=>null);
     const surfaceLoader=new T.TextureLoader();
     function photo(name,repeat=1) {
       const map=surfaceLoader.load('./assets/'+name+'.jpg');
@@ -575,20 +738,21 @@
     const sunDir = vec(.063, .12, -1).normalize();
     const sun = new T.DirectionalLight(0xffdfb9, 3.8);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.bias = -.00022;
     sun.shadow.normalBias = .024;
     scene.add(sun, sun.target);
     const fill = new T.DirectionalLight(0xcce5ff, .51);
     fill.position.set(5, 6, 3);
-    scene.add(fill, new T.HemisphereLight(0xc2ccdb, 0x736758, .86));
+    const hemi = new T.HemisphereLight(0xc2ccdb, 0x736758, .86);
+    scene.add(fill, hemi);
     const daylight=vec(.28,.72,-.81).normalize();
     scene.fog = new T.FogExp2(0xacb8c7,.0039);
     cityAtmosphere(T,daylight);
 
     // 预先生成平铺的分形噪声，云层和远处的薄雾只需几次纹理采样。
     function cloudNoise() {
-      const size = 512;
+      const size = 256;
       const field = new Float32Array(size * size);
       for (let n = 4; n <= 256; n *= 2) {
         const grid = Float32Array.from({ length: n * n }, random);
@@ -611,41 +775,8 @@
       return map;
     }
 
-    const sky = new T.Mesh(new T.SphereGeometry(1200, 48, 24), new T.ShaderMaterial({
-      side: T.BackSide, depthWrite: false,
-      uniforms: { sunDir: { value: sunDir }, field: { value: cloudNoise() } },
-      vertexShader: `
-        varying vec3 ray;
-        void main(){
-          ray = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
-        }`,
-      fragmentShader: `
-        uniform vec3 sunDir;
-        uniform sampler2D field;
-        varying vec3 ray;
-        void main(){
-          vec3 v = normalize(ray);
-          float h = max(.0, v.y);
-          float d = length(v - sunDir);
-          float west = exp(-2.5 * d);
-          vec3 horizon = mix(vec3(.71,.80,.86),vec3(1.08,.74,.51),min(1.,west*1.6));
-          vec3 c = mix(horizon, vec3(.38,.52,.65),1.-exp(-4.6*h));
-          c = mix(c,vec3(.14,.22,.33),smoothstep(.26,.98,h));
-          vec2 uv = v.xz/(h+.09) * vec2(.23,.25);
-          float n = texture2D(field,uv).r * .74 + texture2D(field,uv*2.7).r * .26;
-          float clouds = smoothstep(.37,.58,n) * smoothstep(.005,.12,h);
-          vec3 tint = mix(vec3(.85,.88,.93),vec3(1.,.67,.49),west);
-          vec3 shade = mix(tint,vec3(.26,.34,.48),smoothstep(.44,.63,n));
-          c = mix(c,shade,clouds*.83);
-          c += vec3(1.,.49,.15)*(.28*exp(-6.*d)+.42*exp(-19.*d));
-          c += vec3(1.,.84,.54)*(.5*exp(-54.*d)+.9*(1.-smoothstep(.012,.014,d)));
-          c = mix(vec3(.52,.60,.70),c,smoothstep(-.08,.035,v.y));
-          gl_FragColor = vec4(c, 1.);
-        }`
-    }));
-    sky.renderOrder = 100;
-    scene.add(sky);
+    const cloudNoiseTex = cloudNoise();
+    let atmosphere = null;
 
     const glowMap = texture(128, 128, ctx => {
       const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -1057,10 +1188,40 @@
     });
     function rooftop(x,z,y,w,d) {
       const k=abs(Math.round(x*3.03+z*4.88));
+      const hw=w/2, hd=d/2;
+      // 3D 女儿墙围栏 + 压顶石条，彻底告别平顶盒子感
+      const pH=1.05+(k%2)*.35, pT=.52;
+      place(trim,x,y+pH/2,z-hd+pT/2,w,pH,pT,0x737982);
+      place(trim,x,y+pH/2,z+hd-pT/2,w,pH,pT,0x737982);
+      place(trim,x-hw+pT/2,y+pH/2,z,pT,pH,d-pT*2,0x6c727a);
+      place(trim,x+hw-pT/2,y+pH/2,z,pT,pH,d-pT*2,0x6c727a);
+      // 压顶石边缘高亮
+      place(trim,x,y+pH+.11,z-hd+pT/2,w+.22,.22,pT+.18,0xaeb4bc);
+      place(trim,x,y+pH+.11,z+hd-pT/2,w+.22,.22,pT+.18,0xaeb4bc);
+      place(trim,x-hw+pT/2,y+pH+.11,z,pT+.18,.22,d+.22,0xa6acb4);
+      place(trim,x+hw-pT/2,y+pH+.11,z,pT+.18,.22,d+.22,0xa6acb4);
+
       const a=x+(k%3-1)*w*.21, b=z+(k%2-.5)*d*.33;
-      const height=1.6+k%3*.73;
+      const height=1.8+k%3*.8;
       place(trim,a,y+height*.5,b,6.9,height,5.3,0x495969);
-      place(trim,a,y+height,b,7.44,.26,5.81,0x929999);
+      place(trim,a,y+height,b,7.44,.28,5.81,0x929999);
+      // 屋顶楼梯间门檐 / 天窗玻璃箱
+      place(trim,a+3.62,y+1.15,b,.26,2.1,1.35,0x2b3440);
+      if (k%3===1 && w>18 && d>18) {
+        const sx=x-w*.22, sz=z+(k%2?1:-1)*d*.12;
+        place(trim,sx,y+.48,sz,4.4,.96,3.2,0x3a4854);
+        place(trim,sx,y+1.0,sz,4.0,.14,2.8,0x7da2b8);
+      }
+      // 经典纽约木质水塔（高脚钢架 + 锥顶）
+      if (k%3===0 && w>16 && d>16) {
+        const tx=x+(k%2?1:-1)*w*.26, tz=z-(k%2?1:-1)*d*.24;
+        for (const [lx,lz] of [[-1.05,-1.05],[1.05,-1.05],[-1.05,1.05],[1.05,1.05]]) {
+          place(trim,tx+lx,y+2.2,tz+lz,.18,4.4,.18,0x2e343c,pole);
+        }
+        place(trim,tx,y+3.3,tz,2.3,.16,2.3,0x3c434d);
+        place(trim,tx,y+5.4,tz,1.55,3.2,1.55,0x6e4e3a,pole);
+        place(trim,tx,y+7.6,tz,1.72,1.35,1.72,0x363e47,roofTank);
+      }
       for (let i=0; i<1+k%3; i++) {
         const vx=x-w*.25+i*2.7,vz=z+(k%2===1?-.24:.24)*d;
         place(vents,vx,y+.83,vz,2.36,1.2,2.54);
@@ -1069,9 +1230,10 @@
         place(trim,vx,y+1.71,vz,.17,.08,.17,0x98a0a8,pole);
       }
       if (k%4===0) {
-        place(trim,a-2,y+height+5,b,.09,10,.09,0x42485a);
-        place(trim,a-2,y+height+8,b,2.6,.07,.07,0x42485a);
-        place(lit,a-2,y+height+10,b,.24,.32,.24,0xff5441);
+        place(trim,a-2,y+height+5,b,.1,10,.1,0x42485a);
+        place(trim,a-2,y+height+7.5,b,2.8,.07,.07,0x42485a);
+        place(trim,a-2,y+height+8.8,b,1.7,.06,.06,0x4f566a);
+        place(lit,a-2,y+height+10,b,.26,.34,.26,0xff5441);
       }
     }
     const walls = [0,1,2,3,4,5].map(facade);
@@ -1234,7 +1396,7 @@
       const style = near ? (x<0 ? 1 : z<0 ? 3 : 2) : Math.floor(random()*5);
       let h = near ? (x<0 ? 24.6 : 38.2) : 21+Math.floor(random()*23)*3.4;
       if (abs(x)<=72 && z>=-120 && z<=72 && !near) h = min(h,55);
-      owner={x,z,hp:150,parts:[],walls:[],bounds:[]};
+      owner={x,z,hp:360,parts:[],walls:[],bounds:[]};
       buildings.push(owner);
       building(x,z,style,h);
       owner.height=max(...owner.bounds.map(b=>b.h));
@@ -1285,6 +1447,23 @@
     await parkCars({T,place,reflection,addBlock,vehicles,texture});
     finishFacades();
     buildBatches();
+    // 创建三套可切换电影级场景氛围（落日黄昏 / 雨夜霓虹 / 黎明蓝调）与轻量化 Bloom
+    atmosphere = createAtmosphere({
+      T, renderer, scene, sceneRoot, camera, sun, fill, hemi,
+      street, blocks, texture, glowMap, cloudNoise: cloudNoiseTex
+    });
+    function syncSceneButtons(id) {
+      document.querySelectorAll('.scene-tab').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scene === id)));
+      const cur = atmosphere.getCurrent();
+      $('sceneBadge').textContent = cur.label;
+    }
+    document.querySelectorAll('.scene-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        atmosphere.setPreset(btn.dataset.scene, false);
+        syncSceneButtons(btn.dataset.scene);
+        redraw = true;
+      });
+    });
 
 
     // 装甲轮廓由一系列横截面构成。外壳、关节和灯带在各自骨骼下合批。
@@ -1803,7 +1982,7 @@
       jets.push(plume);
       plume.visible=false;
     }
-    const armorAsset=await armorFile;
+    const [armorAsset, spideyAsset, mxAnimsAsset] = await Promise.all([armorFile, spideyFile, mxAnimsFile]);
     let suit=null;
     if(armorAsset) {
       const model=prepareArmor(armorAsset,reflection);
@@ -1817,6 +1996,280 @@
         buildLeg(s);
       }
     }
+    const spidey = createSpiderManRig({
+      T, asset: spideyAsset, extraAnimations: mxAnimsAsset?.animations || [],
+      environment: reflection, sceneRoot: scene, parent: hero, glow
+    });
+    spidey.setVisible(false);
+    let currentHero = 'ironman';
+    const isSpidey = () => currentHero === 'spiderman';
+
+    // 蜘蛛侠专属 3D 特效：动态多段弹性蛛丝带、独立淡出蛛网贴花、交叉丝网束缚茧
+    const webStrandMat = new T.MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity: .94, depthWrite: false, side: T.DoubleSide, toneMapped: false });
+    const webGoldMat = new T.MeshBasicMaterial({ color: 0xffe07d, transparent: true, opacity: .96, depthWrite: false, side: T.DoubleSide, toneMapped: false });
+    const webUnitGeo = new T.CylinderGeometry(.032, .026, 1, 7);
+    const makeWebStrand = (mat = webStrandMat) => {
+      const m = new T.Mesh(webUnitGeo, mat);
+      m.visible = false;
+      m.frustumCulled = false;
+      scene.add(m);
+      return m;
+    };
+    const WEB_SEG = 14;
+    function makeWebRibbon(mat = webStrandMat) {
+      const geo = new T.BufferGeometry();
+      const pos = new Float32Array((WEB_SEG + 1) * 2 * 3);
+      const idx = [];
+      for (let i = 0; i < WEB_SEG; i++) {
+        const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+        idx.push(a, b, c, b, d, c);
+      }
+      geo.setIndex(idx);
+      geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+      const m = new T.Mesh(geo, mat);
+      m.visible = false;
+      m.frustumCulled = false;
+      scene.add(m);
+      return { mesh: m, pos, attr: geo.getAttribute('position') };
+    }
+    const wrDir = vec(), wrEnd = vec(), wrPt = vec(), wrSide = vec(), wrToCam = vec(), wrWaveDir = vec();
+    function updateWebRibbon(ribbon, from, to, { width = .052, prog = 1, sag = 0, whip = 0, phase = 0, gold = false } = {}) {
+      const p = clamp(prog, 0, 1);
+      if (p <= .02) { ribbon.mesh.visible = false; return; }
+      ribbon.mesh.material = gold ? webGoldMat : webStrandMat;
+      wrEnd.lerpVectors(from, to, p);
+      wrDir.subVectors(wrEnd, from);
+      const len = wrDir.length();
+      if (len < .12) { ribbon.mesh.visible = false; return; }
+      wrDir.divideScalar(len);
+      wrWaveDir.set(-wrDir.z, 0, wrDir.x);
+      if (wrWaveDir.lengthSq() < .01) wrWaveDir.set(1, 0, 0);
+      else wrWaveDir.normalize();
+      const arr = ribbon.pos;
+      for (let i = 0; i <= WEB_SEG; i++) {
+        const t = i / WEB_SEG;
+        const env = sin(t * PI);
+        wrPt.lerpVectors(from, wrEnd, t);
+        wrPt.y -= sag * env;
+        if (whip > .001) {
+          const wv = sin(t * PI * 3.2 - phase * 24) * whip * env;
+          wrPt.addScaledVector(wrWaveDir, wv);
+          wrPt.y += cos(t * PI * 2.4 - phase * 18) * whip * .45 * env;
+        }
+        wrToCam.subVectors(camera.position, wrPt);
+        wrSide.crossVectors(wrDir, wrToCam);
+        if (wrSide.lengthSq() < 1e-6) wrSide.set(1, 0, 0);
+        else wrSide.normalize();
+        const hw = width * (.65 + .55 * (1 - t)) * (gold ? 1.32 : 1);
+        const o = i * 6;
+        arr[o] = wrPt.x + wrSide.x * hw;
+        arr[o + 1] = wrPt.y + wrSide.y * hw;
+        arr[o + 2] = wrPt.z + wrSide.z * hw;
+        arr[o + 3] = wrPt.x - wrSide.x * hw;
+        arr[o + 4] = wrPt.y - wrSide.y * hw;
+        arr[o + 5] = wrPt.z - wrSide.z * hw;
+      }
+      ribbon.attr.needsUpdate = true;
+      ribbon.mesh.visible = true;
+    }
+    const swingStrand = makeWebRibbon();
+    const zipStrandL = makeWebRibbon();
+    const zipStrandR = makeWebRibbon();
+    // 冲刺/闪避/飞跃 双肩动势气流拖尾丝带
+    const DASH_PTS = 10;
+    function makeDashTrail(colorHex) {
+      const geo = new T.BufferGeometry();
+      const pos = new Float32Array(DASH_PTS * 2 * 3);
+      const idx = [];
+      for (let i = 0; i < DASH_PTS - 1; i++) {
+        const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+        idx.push(a, b, c, b, d, c);
+      }
+      geo.setIndex(idx);
+      geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+      const mat = new T.MeshBasicMaterial({
+        color: colorHex, transparent: true, opacity: 0.62,
+        side: T.DoubleSide, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false
+      });
+      const mesh = new T.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      scene.add(mesh);
+      return { mesh, mat, pos, attr: geo.getAttribute('position'), pts: Array.from({ length: DASH_PTS }, () => vec()), alpha: 0 };
+    }
+    const dashTrailL = makeDashTrail(0x9eeaff);
+    const dashTrailR = makeDashTrail(0xff6b7a);
+    const dtSide = vec(), dtDir = vec(), dtCam = vec();
+    function updateDashTrail(tr, headPos, show, colorHex, dt) {
+      if (show) {
+        tr.mat.color.setHex(colorHex);
+        if (tr.alpha < 0.04) for (const p of tr.pts) p.copy(headPos);
+        tr.alpha = min(1, tr.alpha + dt * 14);
+      } else {
+        tr.alpha = max(0, tr.alpha - dt * 6);
+      }
+      if (tr.alpha <= 0.02) { tr.mesh.visible = false; return; }
+      for (let i = DASH_PTS - 1; i > 0; i--) tr.pts[i].copy(tr.pts[i - 1]);
+      tr.pts[0].copy(headPos);
+      const arr = tr.pos;
+      for (let i = 0; i < DASH_PTS; i++) {
+        const p = tr.pts[i];
+        const next = tr.pts[min(DASH_PTS - 1, i + 1)];
+        const prev = tr.pts[max(0, i - 1)];
+        dtDir.subVectors(prev, next);
+        if (dtDir.lengthSq() < 1e-6) dtDir.set(0, 0, 1);
+        dtCam.subVectors(camera.position, p);
+        dtSide.crossVectors(dtDir, dtCam);
+        if (dtSide.lengthSq() < 1e-6) dtSide.set(1, 0, 0);
+        else dtSide.normalize();
+        const hw = (1 - i / (DASH_PTS - 1)) * 0.14 * tr.alpha;
+        const o = i * 6;
+        arr[o] = p.x + dtSide.x * hw; arr[o + 1] = p.y + dtSide.y * hw; arr[o + 2] = p.z + dtSide.z * hw;
+        arr[o + 3] = p.x - dtSide.x * hw; arr[o + 4] = p.y - dtSide.y * hw; arr[o + 5] = p.z - dtSide.z * hw;
+      }
+      tr.attr.needsUpdate = true;
+      tr.mat.opacity = 0.68 * tr.alpha;
+      tr.mesh.visible = true;
+    }
+
+    // 更细腻的蛛网贴花纹理（多层次放射丝 + 细密环丝 + 柔和边缘）
+    const webSplatMap = texture(256, 256, c => {
+      c.translate(128, 128);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * PI * 2 + (Math.sin(i * 4.7) * 0.08);
+        const len = 96 + (i % 3) * 10;
+        const grad = c.createLinearGradient(0, 0, Math.cos(a) * len, Math.sin(a) * len);
+        grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+        grad.addColorStop(0.7, 'rgba(240,248,255,0.82)');
+        grad.addColorStop(1, 'rgba(220,240,255,0)');
+        c.strokeStyle = grad;
+        c.lineWidth = i % 2 === 0 ? 3.2 : 2.1;
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * len, Math.sin(a) * len); c.stroke();
+      }
+      for (const r of [18, 34, 52, 70, 88]) {
+        c.strokeStyle = `rgba(245,251,255,${r < 75 ? 0.85 : 0.45})`;
+        c.lineWidth = r < 40 ? 2.4 : 1.7;
+        c.beginPath();
+        for (let i = 0; i <= 12; i++) {
+          const a = (i / 12) * PI * 2;
+          const sag = r * (i % 2 ? 0.90 : 1.0);
+          const x = Math.cos(a) * sag, y = Math.sin(a) * sag;
+          if (!i) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        c.stroke();
+      }
+    });
+    const anchorSplatMat = new T.MeshBasicMaterial({ map: webSplatMap, transparent: true, opacity: .88, side: T.DoubleSide, depthWrite: false, toneMapped: false });
+    const swingAnchorMesh = new T.Mesh(new T.PlaneGeometry(1.55, 1.55), anchorSplatMat);
+    swingAnchorMesh.visible = false;
+    scene.add(swingAnchorMesh);
+
+    const webWaveRing = mesh(scene, new T.RingGeometry(.72, 1, 48), new T.MeshBasicMaterial({
+      map: webSplatMap, color: 0xf4fbff, transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, toneMapped: false
+    }));
+    webWaveRing.rotation.x = -PI / 2;
+    webWaveRing.visible = false;
+
+    // 墙面/地面攻击蛛网贴花：每个贴花独立材质 + 独立生命周期（停留 3.4s 后 2.2s 平滑渐隐消失！）
+    const webSplats = [];
+    const maxWebSplats = 28;
+    const splatPlaneGeo = new T.PlaneGeometry(1, 1);
+    function placeWebSplat(p, normal, scale = 1.65, ttl = 5.6) {
+      let item;
+      if (webSplats.length >= maxWebSplats) {
+        item = webSplats.shift();
+      } else {
+        const mat = new T.MeshBasicMaterial({ map: webSplatMap, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false, toneMapped: false });
+        const o = new T.Mesh(splatPlaneGeo, mat);
+        scene.add(o);
+        item = { o, mat, life: 0, ttl };
+      }
+      item.o.position.copy(p).addScaledVector(normal, .035);
+      item.o.quaternion.setFromUnitVectors(forward, normal);
+      item.o.rotateZ(Math.random() * PI * 2);
+      item.o.scale.setScalar(scale);
+      item.mat.opacity = 0.88;
+      item.life = item.ttl = ttl;
+      item.o.visible = true;
+      webSplats.push(item);
+    }
+
+    const webLineFx = [];
+    function spawnWebLine(from, to, duration = .28, goldLine = false, thickness = 1.15) {
+      const len = from.distanceTo(to);
+      if (len < .1) return;
+      const o = makeWebStrand(goldLine ? webGoldMat : webStrandMat);
+      o.position.copy(from).add(to).multiplyScalar(.5);
+      o.quaternion.setFromUnitVectors(up, to.clone().sub(from).normalize());
+      o.scale.set(thickness, len, thickness);
+      o.visible = true;
+      webLineFx.push({ o, life: duration, duration, thickness });
+    }
+
+    // 细腻交叉丝网束缚茧（取代原先粗糙的两个大白圆环）
+    function createWebCocoon(boss, air) {
+      const g = new T.Group();
+      const s = boss ? 3.4 : air ? 1.4 : 0.92;
+      const cy = boss ? 0 : air ? 0.85 : 1.15;
+      const mat = new T.MeshBasicMaterial({ color: 0xf2faff, transparent: true, opacity: 0.88, toneMapped: false });
+      for (let i = 0; i < 6; i++) {
+        const ring = new T.Mesh(new T.TorusGeometry(0.56 * s, (boss ? 0.06 : 0.022), 5, 16), mat);
+        ring.position.y = cy + (i - 2.5) * 0.14 * s;
+        ring.rotation.set(PI / 2 + (i - 2.5) * 0.34, i * 0.62, (i % 2 ? 0.55 : -0.42));
+        g.add(ring);
+      }
+      g.visible = false;
+      return g;
+    }
+
+    // 速度线画布
+    const speedCanvas = $('speedLines');
+    const speedCtx = speedCanvas.getContext('2d');
+    const speedStreaks = Array.from({ length: 34 }, (_, i) => ({
+      a: (i / 34) * PI * 2 + (Math.random() - .5) * .18,
+      r0: .32 + Math.random() * .26,
+      len: .14 + Math.random() * .22,
+      w: 1.0 + Math.random() * 1.9,
+      sp: 2.2 + Math.random() * 2.5,
+      ph: Math.random()
+    }));
+    let speedLineAlpha = 0;
+    function resizeSpeedLines() {
+      const dpr = min(devicePixelRatio || 1, 1.5);
+      speedCanvas.width = max(1, Math.floor(innerWidth * dpr));
+      speedCanvas.height = max(1, Math.floor(innerHeight * dpr));
+    }
+    function updateSpeedLines(dt, speedVal, activeShow) {
+      if (!activeShow || reducedMotion.matches) {
+        speedLineAlpha = damp(speedLineAlpha, 0, 12, dt);
+        speedCanvas.style.opacity = speedLineAlpha > .01 ? speedLineAlpha.toFixed(3) : '0';
+        return;
+      }
+      const target = clamp((speedVal - 17) / 28, 0, .82);
+      speedLineAlpha = damp(speedLineAlpha, target, target > speedLineAlpha ? 8 : 5, dt);
+      speedCanvas.style.opacity = speedLineAlpha > .01 ? speedLineAlpha.toFixed(3) : '0';
+      if (speedLineAlpha <= .01) return;
+      const w = speedCanvas.width, h = speedCanvas.height;
+      const cx = w * .5, cy = h * .5;
+      const rad = Math.hypot(cx, cy);
+      speedCtx.clearRect(0, 0, w, h);
+      speedCtx.lineCap = 'round';
+      for (const s of speedStreaks) {
+        const p = (s.ph + time * s.sp * (.55 + speedVal / 52)) % 1;
+        const inner = (s.r0 + p * .22) * rad;
+        const outer = inner + s.len * (.7 + speedVal / 55) * rad;
+        const ca = cos(s.a), sa = sin(s.a);
+        const alpha = sin(p * PI) * .55;
+        speedCtx.strokeStyle = overdriveTime > 0
+          ? `rgba(255, 224, 130, ${alpha.toFixed(3)})`
+          : `rgba(230, 246, 255, ${alpha.toFixed(3)})`;
+        speedCtx.lineWidth = s.w;
+        speedCtx.beginPath();
+        speedCtx.moveTo(cx + ca * inner, cy + sa * inner);
+        speedCtx.lineTo(cx + ca * outer, cy + sa * outer);
+        speedCtx.stroke();
+      }
+    }
 
     const keyLight = new T.DirectionalLight(0xffdeb7, 1.12);
     keyLight.position.set(-4,4,1.6);
@@ -1828,28 +2281,36 @@
     let redraw=true;
     function resize() {
       redraw=true;
-      const budget = high ? 4100000 : 850000;
+      const budget = high ? 2100000 : 850000;
       const ratio = min(devicePixelRatio, high ? 2 : .82, sqrt(budget / (innerWidth*innerHeight)));
       renderer.setPixelRatio(ratio);
       renderer.setSize(innerWidth,innerHeight,false);
       camera.aspect = innerWidth/innerHeight;
       camera.fov = menu ? 31 : 63;
       camera.updateProjectionMatrix();
+      resizeSpeedLines();
+      atmosphere?.resize(innerWidth, innerHeight, ratio);
     }
     addEventListener('resize', resize);
 
     function updateLight() {
-      keyLight.intensity=menu?1.12:.36;
-      rim.intensity=menu?1.56:.41;
+      const st = atmosphere?.getLightState();
+      const spMenu = menu && isSpidey();
+      keyLight.intensity = menu ? (spMenu ? 1.85 : 1.15) : (isSpidey() ? 0.55 : 0.38);
+      rim.intensity = menu ? (spMenu ? 2.15 : 1.56) : (st ? st.fillIntensity : 0.42);
+      if (st) {
+        sun.intensity = menu ? st.sunIntensity * 0.85 : st.sunIntensity;
+        fill.intensity = menu ? 0.65 : st.fillIntensity;
+      }
       const size = menu ? 1.68 : 47;
       const target = sun.target.position.copy(hero.position);
       if (menu) target.y+=1.4;
       else {
-        // 吸附到阴影贴图的像素网格，减轻移动时的边缘抖动。
         const step = 2*size/sun.shadow.mapSize.x;
         target.set(Math.round(target.x/step)*step,Math.round(target.y/step)*step,Math.round(target.z/step)*step);
       }
-      sun.position.copy(target).addScaledVector(menu ? sunDir : daylight,menu ? 5 : 176);
+      const dir = menu ? sunDir : (st ? st.daylight : daylight);
+      sun.position.copy(target).addScaledVector(dir, menu ? 5 : 176);
       const ortho = sun.shadow.camera;
       if (ortho.right!==size) {
         Object.assign(ortho,{left:-size,right:size,top:size,bottom:-size,near:.1,far:menu ? 11 : 390});
@@ -1882,29 +2343,41 @@
       const offset = portrait ? .056 : .248;
       const focus = portrait ? 2.27-height*.36 : 2.31-height*.402;
       hero.position.set(camera.position.x+offset*height*aspect,camera.position.y-focus+.012*sin(t*1.5),camera.position.z-distance);
-      hero.rotation.set(0,-.67,0);
-      body.rotation.set(.033,0,.035);
-      torso.rotation.set(.013*sin(t*1.35),.018*sin(t*.56),0);
-      head.rotation.set(.099+.018*sin(t*.84),-.18+.039*sin(t*.71),.015);
-      arms.forEach(({arm,elbow},i)=>{
-        arm.rotation.set(.04+i*.08,0,sides[i]*((suit?-.14:.26)+sin(t*1.5)*.013));
-        elbow.rotation.set(-.3-i*.11,0,-sides[i]*.09);
-        legs[i].leg.rotation.set(i===0 ? -.28 : .09,0,sides[i]*.085);
-        legs[i].knee.rotation.x=.17;
-      });
-      suit?.pose(false);
+      if (isSpidey()) {
+        hero.rotation.set(0, -.38 + .08 * sin(t * .7), 0);
+        spidey.setIronLegs(overdriveTime > 0);
+        spidey.update(1 / 60, { menu: true });
+      } else {
+        hero.rotation.set(0,-.67,0);
+        body.rotation.set(.033,0,.035);
+        torso.rotation.set(.013*sin(t*1.35),.018*sin(t*.56),0);
+        head.rotation.set(.099+.018*sin(t*.84),-.18+.039*sin(t*.71),.015);
+        arms.forEach(({arm,elbow},i)=>{
+          arm.rotation.set(.04+i*.08,0,sides[i]*((suit?-.14:.26)+sin(t*1.5)*.013));
+          elbow.rotation.set(-.3-i*.11,0,-sides[i]*.09);
+          legs[i].leg.rotation.set(i===0 ? -.28 : .09,0,sides[i]*.085);
+          legs[i].knee.rotation.x=.17;
+        });
+        suit?.pose(false);
+      }
     }
+    let lastRenderNow = performance.now(), shadowTick = 0;
     function render() {
-      sky.position.copy(camera.position);
+      const now = performance.now();
+      const rDt = clamp((now - lastRenderNow) / 1000, 0, .05);
+      lastRenderNow = now;
+      atmosphere?.update(rDt, time || now * 0.001, high, menu);
       updateLight();
       updateDetail();
+      if (high && (menu || (shadowTick++ % 2 === 0))) renderer.shadowMap.needsUpdate = true;
       if (!menu) {
         updateContacts();
-        tracker.draw(time,yaw);
+        tracker.draw(time, yaw);
       }
-      reflectStreet(high && !menu);
-      renderer.render(scene,camera);
-      redraw=false;
+      reflectStreet(high && !menu, atmosphere?.isRain() ? 1 : 0);
+      if (atmosphere) atmosphere.renderFrame(high);
+      else renderer.render(scene, camera);
+      redraw = false;
     }
 
 
@@ -1915,8 +2388,26 @@
     let repairWait=0,repairCredit=0;
     let hp=MAX_HP, kills=0, fly=false, vy=0, hold=0;
     let yaw=0, pitch=-.052, firing=false, handCd=0, armSide=0;
-    let beamCd=0, missileCd=0, damageFlash=0, hitFlash=0;
-    const BEAM_DELAY=7, MISSILE_DELAY=10;
+    let beamCd=0, missileCd=0, overdriveCd=0, overdriveTime=0, overdriveShotCd=0, damageFlash=0, hitFlash=0;
+    let BEAM_DELAY=7, MISSILE_DELAY=10;
+    const OVERDRIVE_DELAY=18, OVERDRIVE_DURATION=10;
+    // 蜘蛛侠专属状态：摆荡、飞跃、牵引飞踹、真正全方向闪避、蛛感应、连击、弹簧镜头
+    const spideyVel=vec();
+    let swinging=false, swingLen=24, swingSide=1, lastSwingSide=0, swingAge=0, swingTension=0, swingPeak=0, swingBack=false, swingAnchorMeshScale=1, swingVaulted=false;
+    let wallRun=false, airJumps=1, swingAirJumpLeft=1, wallClimbSpeed=0, spideyFaceYaw=PI;
+    const wallFaceDir=vec(0,0,-1);
+    const swingAnchor=vec(), swingCourse=vec();
+    let zipping=false, strikeZip=false, zipTimer=0, zipDuration=.52, zipArcLift=4.5, zipIsLedge=false;
+    const zipStart=vec(), zipTarget=vec(), zipVisualAnchor=vec(), zipDir=vec();
+    let strikeTargetEnemy=null;
+    let dodgeTimer=0, dodgeCd=0, dodgeInvuln=0, ghostSpawnCd=0, perchTimer=0;
+    const dodgeVel=vec();
+    let webWaveTime=0;
+    let senseActive=false, senseFlashVal=0, dodgeFlashVal=0, boostFlashVal=0, bulletTime=0, chargeShotTime=0, switchInvuln=0;
+    let combo=0, comboTimer=0, hitstop=0, lastSenseAudio=-10;
+    const camSpringPos=vec(), camSpringLook=vec();
+    let camSpringReady=false, camBank=0, fovPunch=0, curCamFov=63, swingBankInput=0;
+    let activePointLaunch=null;
     const models=buildInvaders({T,paint,panels,group,shell,plate,oval,strut,glow,mirror,bake,purple,unlit});
     const crowd=createPedestrians({T,scene,hero,buildings,glowMap});
     const damage=createDamageSystem({
@@ -1934,15 +2425,106 @@
       g.position.set(x,air?8+i%5:0,z);
       g.rotation.y=Math.atan2(-x,-z);
       scene.add(g);
+      const wrap=createWebCocoon(boss,air);
+      g.add(wrap);
       const legs=air?[]:[g.getObjectByName('left'),g.getObjectByName('right')];
       const maxHp=boss?1100:air?100:ENEMY_HP;
-      enemies.push({g,air,boss,legs,maxHp,hp:maxHp,t:random()*3,phase:random()*PI*2});
+      const wave = i < 5 ? 1 : i < 12 ? 2 : 3;
+      enemies.push({g,wrap,air,boss,legs,maxHp,hp:wave===1?maxHp:0,wave,t:random()*3,phase:random()*PI*2,webbed:0});
+      if (wave > 1) g.visible = false;
     });
+    let currentWave = 1;
+    function activateWave(w) {
+      currentWave = w;
+      for (const e of enemies) {
+        if (e.wave === w && e.hp <= 0) {
+          e.hp = e.maxHp;
+          e.webbed = 0;
+          if (e.wrap) e.wrap.visible = false;
+          e.g.visible = true;
+          e.t = e.boss ? 1.8 : 1.0 + random() * 2.2;
+          flash(targetOf(e), e.boss ? 0xffb347 : 0xd066ff, e.boss ? 14 : 4, .36);
+        }
+      }
+      const label = w === 2 ? '第 2 波：空中增援' : '第 3 波：利维坦降临！';
+      $('msg').textContent = label;
+      setTimeout(() => { if ($('msg').textContent === label) $('msg').textContent = ''; }, 1800);
+    }
 
 
     const wreckage=createWreckage({T,scene,hero,damage,audio,flash,spark,impact,curb,blocks,glowMap,crowd});
     const captain=createCaptain({T,scene,hero,reflection,damage,curb,floorBelow,move,blocked,hit,flash,spark,audio,glowMap});
-    const tracker=createTracker({T,canvas:$('tracking'),hero,camera,enemies,damage,captain});
+    const tracker=createTracker({
+      T,canvas:$('tracking'),hero,camera,enemies,damage,captain,
+      getTheme:()=>currentHero,
+      getPointLaunch:()=>activePointLaunch
+    });
+    function clearWebStates() {
+      swinging=false; swingVaulted=false; zipping=false; strikeZip=false; wallRun=false; senseActive=false;
+      strikeTargetEnemy=null; dodgeTimer=0; perchTimer=0; activePointLaunch=null;
+      swingStrand.mesh.visible=zipStrandL.mesh.visible=zipStrandR.mesh.visible=swingAnchorMesh.visible=false;
+      spidey.setSense(false,camera,time);
+    }
+    function setHero(type, announce=false) {
+      if (type !== 'ironman' && type !== 'spiderman') return;
+      const changed = currentHero !== type;
+      currentHero = type;
+      const sp = isSpidey();
+      document.body.classList.toggle('spidey', sp);
+      document.title = (sp ? 'SPIDER-MAN' : 'IRON MAN') + ' | 曼哈顿防御行动';
+      $('wordmarkIron').toggleAttribute('hidden', sp);
+      $('wordmarkSpider').toggleAttribute('hidden', !sp);
+      $('helpIron').hidden = sp;
+      $('helpSpider').hidden = !sp;
+      $('brandIcon').innerHTML = sp ? '<use href="#spider"/>' : '<use href="#reactor"/>';
+      $('brandName').innerHTML = sp ? 'QUEENS<small>NEW YORK</small>' : 'STARK<small>INDUSTRIES</small>';
+      $('brandAI').textContent = sp ? 'KAREN A.I.' : 'J.A.R.V.I.S.';
+      $('missionIcon').innerHTML = sp ? '<use href="#spider"/>' : '<use href="#reactor"/>';
+      $('healthIcon').innerHTML = sp ? '<use href="#spider"/>' : '<use href="#reactor"/>';
+      $('healthLabel').textContent = sp ? '战衣完整度' : '装甲完整度';
+      $('boostHint').textContent = sp ? '闪避/冲刺' : '加速';
+      $('descendWrap').hidden = sp;
+      $('diveHint').textContent = sp ? '飞跃/弹射' : '速降';
+      $('handLabel').textContent = sp ? '蛛丝连射' : '手心炮';
+      $('beamLabel').textContent = sp ? '牵引飞踹' : '胸口炮';
+      $('missileLabel').textContent = sp ? '蛛丝风暴' : '追踪导弹';
+      $('overdrive').hidden = !sp;
+      $('cross').setAttribute('stroke', sp ? '#ffd4d8' : '#c3f7ff');
+      BEAM_DELAY = sp ? 5 : 7;
+      MISSILE_DELAY = sp ? 8 : 10;
+      if (menu) $('action').textContent = sp ? '出击纽约' : '启动装甲';
+      document.querySelectorAll('.hero-tab').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.hero === type)));
+      if (changed) {
+        camSpringReady = false; camBank = 0; fovPunch = 0; speedLineAlpha = 0;
+        speedCanvas.style.opacity = '0';
+      }
+      body.visible = !sp;
+      spidey.setVisible(sp);
+      if (sp) {
+        fly = false; diving = false;
+        audio.thrust(false, false);
+        for (const j of jets) j.visible = false;
+        spideyVel.set(0, vy, 0);
+        if (changed && !menu) { switchInvuln = .75; dodgeFlashVal = .8; }
+      } else {
+        dashTrailL.mesh.visible = dashTrailR.mesh.visible = false;
+      dashTrailL.alpha = dashTrailR.alpha = 0;
+      clearWebStates();
+        overdriveTime = 0;
+        spidey.setIronLegs(false);
+        vy = spideyVel.y;
+        fly = hero.position.y > support + .1;
+      }
+      if (announce && !menu) {
+        audio.play('switchHero');
+        $('msg').textContent = sp ? '切换：蜘蛛侠' : '切换：钢铁侠';
+        setTimeout(() => { if ($('msg').textContent.startsWith('切换：')) $('msg').textContent = ''; }, 1000);
+      }
+      redraw = true;
+    }
+    document.querySelectorAll('.hero-tab').forEach(btn => {
+      btn.addEventListener('click', () => setHero(btn.dataset.hero, false));
+    });
     function direction() {
       return vec(-sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch));
     }
@@ -2026,6 +2608,27 @@
           e.o.scale.set(e.width*k,e.height*k,1);
         }
       }
+      for (let i=webLineFx.length-1;i>=0;i--) {
+        const w=webLineFx[i];
+        w.life-=dt;
+        if (w.life<=0) { scene.remove(w.o); webLineFx.splice(i,1); }
+        else { const k=w.life/w.duration; w.o.scale.x=w.o.scale.z=max(.15,k*(w.thickness||1.25)); }
+      }
+      // 攻击留下的墙面/地面蛛网贴花：前 60% 停留，后 40% 平滑渐隐彻底消失！
+      for (const s of webSplats) {
+        if (!s.o.visible) continue;
+        s.life-=dt;
+        if (s.life<=0) { s.o.visible=false; s.mat.opacity=0; continue; }
+        const ratio=s.life/s.ttl;
+        s.mat.opacity = ratio < .4 ? .88 * (ratio / .4) : .88;
+      }
+      if (webWaveTime>0) {
+        webWaveTime=max(0,webWaveTime-dt);
+        webWaveRing.visible=webWaveTime>0;
+        const p=1-webWaveTime/.78;
+        webWaveRing.scale.setScalar(1.1+p*26);
+        webWaveRing.material.opacity=(1-p)*.94;
+      }
       beamGroup.visible=beamTime>0;
       if (beamTime>0) {
         beamTime-=dt;
@@ -2044,7 +2647,16 @@
       const o=glow(scene,color,p.x,p.y,p.z,width,height,1);
       effects.push({o,width,height,duration,life:duration});
     }
-    function impact(p,big=false) {
+    function impact(p,big=false,isWeb=false) {
+      if (isWeb) {
+        flash(p,overdriveTime>0?0xffd166:0xf4fbff,big?4.8:2.1,.2);
+        const amount=big ? 18 : 8;
+        for (let i=0;i<amount;i++) {
+          const v=vec(Math.random()-.5,Math.random()-.18,Math.random()-.5).multiplyScalar(big?14:8);
+          spark(p,v,.16+Math.random()*.24,.04+Math.random()*.045,overdriveTime>0?0xffd166:0xeaf7ff,10);
+        }
+        return;
+      }
       flash(p,0xff9332,big?8:3,.32);
       flash(p,0xffe197,big?11:4,.19,big?1.8:.89);
       const amount=big ? 38 : 13;
@@ -2053,21 +2665,30 @@
         spark(p,v,.24+Math.random()*.42,.04+Math.random()*.065,i%2?0xff812e:0xffdf83,15);
       }
     }
-    function hit(e,amount,impulse,fromAlly=false) {
+    function hit(e,amount,impulse,fromAlly=false,webDur=0) {
       if(e.hp<=0)return;
       e.hp=Math.max(0,e.hp-amount);
-      if(!fromAlly)hitFlash=.16;
+      if (webDur>0) {
+        e.webbed=max(e.webbed||0,webDur);
+        if (e.wrap) e.wrap.visible=true;
+      }
+      if(!fromAlly) {
+        hitFlash=.16;
+        if (isSpidey()) { combo++; comboTimer=4.5; }
+      }
       if(e.hp>0) {
-        impact(targetOf(e));
-        audio.play('hit',e.g.position.distanceTo(hero.position));
+        impact(targetOf(e),false,webDur>0 && isSpidey());
+        audio.play(webDur>0 && isSpidey()?'thwip':'hit',e.g.position.distanceTo(hero.position));
         return;
       }
       kills++;
+      if (e.wrap) e.wrap.visible=false;
       if(e.final) {
         finale.defeat();
       } else {
         wreckage.defeat(e,impulse);
-        if(kills===14)finale.preload();
+        if(kills===5 && currentWave===1) activateWave(2);
+        else if(kills===12 && currentWave===2) { activateWave(3); finale.preload(); }
         if(kills===spawns.length)finale.begin();
       }
       hudTimer=0;
@@ -2089,6 +2710,7 @@
     let beamLength=80;
     function beam() {
       interruptRepair();
+      if (isSpidey()) { webStrike(); return; }
       audio.play('beam');
       beamCd=BEAM_DELAY;
       const p=emitter(),d=aim(p);
@@ -2120,6 +2742,11 @@
         toFront(mesh(g,rocketTip,red,0,0,.44));
         oval(g,white,0,0,-.42,.074,.074,.24);
         glow(g,0xff952f,0,0,-.52,1.83,1.83,1);
+      } else if (kind==='web' || kind==='webHoming') {
+        const color = kind==='webHoming' ? 0xffd166 : 0xf4fbff;
+        const m = new T.MeshBasicMaterial({ color, toneMapped: false });
+        oval(g, m, 0, 0, 0, kind==='webHoming'?.16:.11, kind==='webHoming'?.16:.11, kind==='webHoming'?.75:.48);
+        glow(g, color, 0, 0, 0, kind==='webHoming'?2.3:1.45, kind==='webHoming'?2.3:1.45, .92);
       } else {
         const hostile=kind==='enemy';
         const color=hostile?0xcf42ff:0x33d9ff;
@@ -2129,14 +2756,17 @@
       }
       return g;
     }
-    const ammo = {hand:projectile('hand'),enemy:projectile('enemy'),missile:projectile('missile')};
-    const pools = {hand:[],enemy:[],missile:[]};
-    function shoot(kind,p,v,target) {
+    const ammo = {
+      hand:projectile('hand'),enemy:projectile('enemy'),missile:projectile('missile'),
+      web:projectile('web'),webHoming:projectile('webHoming')
+    };
+    const pools = {hand:[],enemy:[],missile:[],web:[],webHoming:[]};
+    function shoot(kind,p,v,target,dmg) {
       const o=pools[kind].pop() || ammo[kind].clone();
       o.position.copy(p);
       scene.add(o);
-      const trail=kind==='missile'?Array.from({length:trailLength},()=>p.clone()):null;
-      shots.push({o,v,kind,target,trail,life:5,age:0});
+      const trail=(kind==='missile'||kind==='webHoming')?Array.from({length:trailLength},()=>p.clone()):null;
+      shots.push({o,v,kind,target,trail,life:5,age:0,dmg});
     }
     function releaseShot(i) {
       const {o,kind}=shots[i];
@@ -2146,6 +2776,21 @@
     }
     function handCannon() {
       interruptRepair();
+      if (isSpidey()) {
+        const charged = chargeShotTime > 0 || overdriveTime > 0;
+        // 清晰有节奏的攻击频率（告别鬼畜连播！）
+        handCd = overdriveTime > 0 ? .28 : .36;
+        armSide = 1 - armSide;
+        const p = spidey.getHandWorld(armSide, vec());
+        const d = aim(p);
+        audio.play('thwip');
+        spidey.playCombo();
+        flash(p, overdriveTime > 0 ? 0xffd166 : 0xf4fbff, charged ? 2.4 : 1.5, .1);
+        const target = charged ? enemies.filter(e=>e.hp>0).sort((a,b)=>a.g.position.distanceToSquared(p)-b.g.position.distanceToSquared(p))[0] : null;
+        shoot(charged ? 'webHoming' : 'web', p, d.multiplyScalar(charged ? 86 : 112), target, charged ? 54 : 38);
+        spawnWebLine(p, p.clone().addScaledVector(d.clone().normalize(), 12), .11, overdriveTime > 0, .82);
+        return;
+      }
       audio.play('shot');
       handCd=.18;
       armSide=1-armSide;
@@ -2153,8 +2798,383 @@
       flash(p,0x55eaff,1.76,.12);
       shoot('hand',p,aim(p).multiplyScalar(95));
     }
+    function triggerWebWave(center, radius=18, dmg=55, webDur=3.5) {
+      webWaveTime = .78;
+      webWaveRing.position.set(center.x, max(center.y, curb(center)) + .22, center.z);
+      webWaveRing.visible = true;
+      for (const e of enemies) {
+        if (e.hp<=0) continue;
+        if (e.g.position.distanceTo(center) < radius) hit(e, dmg, vec(0,8,0), false, webDur);
+      }
+    }
+    function findPointLaunch() {
+      const p = chest();
+      const view = direction();
+      let best = null, bestScore = Infinity;
+      for (const b of blocks) {
+        if (!b.h || b.h < 10 || b.h > 130) continue;
+        const inset = min(4.2, min(b.w, b.d) * .32);
+        const corners = [
+          [b.x - b.w, b.z - b.d, b.x - b.w + inset, b.z - b.d + inset],
+          [b.x + b.w, b.z - b.d, b.x + b.w - inset, b.z - b.d + inset],
+          [b.x - b.w, b.z + b.d, b.x - b.w + inset, b.z + b.d - inset],
+          [b.x + b.w, b.z + b.d, b.x + b.w - inset, b.z + b.d - inset]
+        ];
+        for (const [cx, cz, lx, lz] of corners) {
+          const pt = vec(cx, b.h + .25, cz);
+          const to = pt.clone().sub(p);
+          const d = to.length();
+          if (d < 10 || d > 68) continue;
+          const align = to.divideScalar(d).dot(view);
+          if (align < .91) continue;
+          const score = d * (1.25 - align);
+          if (score < bestScore) {
+            bestScore = score;
+            best = { point: pt, landPoint: vec(lx, b.h + .05, lz), dist: d };
+          }
+        }
+      }
+      return best;
+    }
+    function findWebAnchor() {
+      const p = chest();
+      const view = vec(-sin(yaw), 0, -cos(yaw)).normalize();
+      const rightV = vec(cos(yaw), 0, -sin(yaw)).normalize();
+      const speed = Math.hypot(spideyVel.x, spideyVel.z);
+      const lookAhead = 10 + clamp(speed * .35, 0, 8);
+      const probeX = p.x + view.x * lookAhead;
+      const probeZ = p.z + view.z * lookAhead;
+      function scan(maxDist, minAlign, preferAlt) {
+        let best = null, bestScore = Infinity, bestNormal = vec(0, 0, 1), bestSide = 1;
+        for (const b of blocks) {
+          if (!b.h || b.h < max(14, p.y + 8)) continue;
+          const cx = clamp(probeX, b.x - b.w, b.x + b.w);
+          const cz = clamp(probeZ, b.z - b.d, b.z + b.d);
+          const dxP = cx - p.x, dzP = cz - p.z;
+          const dist = Math.hypot(dxP, dzP);
+          if (dist < 7 || dist > maxDist) continue;
+          const toB = vec(dxP, 0, dzP).normalize();
+          const align = toB.dot(view);
+          if (align < minAlign) continue;
+          const sideDot = toB.dot(rightV);
+          const side = sideDot >= 0 ? 1 : 0;
+          const lateralBonus = abs(sideDot) > .26 && abs(sideDot) < .90 ? -15 : 0;
+          const altBonus = preferAlt && side !== lastSwingSide ? -11 : 0;
+          const heightBonus = -clamp((b.h - p.y) * .22, 0, 9);
+          const score = dist * (1.42 - align * .55) + lateralBonus + altBonus + heightBonus;
+          if (score < bestScore) {
+            bestScore = score;
+            const relX = p.x - b.x, relZ = p.z - b.z;
+            const onXFace = abs(relX) / max(1, b.w) >= abs(relZ) / max(1, b.d);
+            const ax = onXFace ? b.x + Math.sign(relX || 1) * (b.w + .06) : clamp(probeX, b.x - b.w + .5, b.x + b.w - .5);
+            const az = !onXFace ? b.z + Math.sign(relZ || 1) * (b.d + .06) : clamp(probeZ, b.z - b.d + .5, b.z + b.d - .5);
+            const ay = clamp(p.y + (p.y < 6 ? 20 : 15), max(16, p.y + 10), max(16, b.h - 1.5));
+            best = vec(ax, ay, az);
+            bestNormal = onXFace ? vec(Math.sign(relX || 1), 0, 0) : vec(0, 0, Math.sign(relZ || 1));
+            bestSide = side;
+          }
+        }
+        return best ? { point: best, normal: bestNormal, side: bestSide } : null;
+      }
+      const hit1 = scan(64, .18, true) || scan(100, -.05, false);
+      if (hit1) return hit1;
+      const altSide = lastSwingSide ? 0 : 1;
+      return {
+        point: p.clone().addScaledVector(view, 18).addScaledVector(rightV, (altSide ? 1 : -1) * 11).add(vec(0, 20, 0)),
+        normal: view.clone().negate(),
+        side: altSide
+      };
+    }
+    function startSwing() {
+      if (swinging || !isSpidey()) return;
+      zipping = false; strikeZip = false; wallRun = false; diving = false; dodgeTimer = 0; swingVaulted = false; vaultFlipping = false;
+      const anchor = findWebAnchor();
+      swingAnchor.copy(anchor.point);
+      swingSide = anchor.side;
+      lastSwingSide = swingSide;
+      swingAge = 0; swingTension = 0; swingPeak = 0; swingBack = false;
+      const fwd = vec(-sin(yaw), 0, -cos(yaw)).normalize();
+      swingCourse.copy(fwd);
+      const heightClear = max(0, hero.position.y - support);
+      const rawDist = chest().distanceTo(swingAnchor);
+      // 离地 < 5m 起荡先柔和向上拉升进弧（告别贴地走直线！）；空中直接进入真实单摆！
+      swingGroundTakeoff = heightClear < 5.0;
+      swingLen = clamp(rawDist, 12, 24);
+      swinging = true;
+      swingAnchorMeshScale = 1.55;
+      swingAnchorMesh.position.copy(swingAnchor).addScaledVector(anchor.normal, .08);
+      swingAnchorMesh.quaternion.setFromUnitVectors(forward, anchor.normal);
+      swingAnchorMesh.visible = true;
+      if (swingGroundTakeoff) {
+        spideyVel.y = max(spideyVel.y, 6.2);
+        const hSpd = Math.hypot(spideyVel.x, spideyVel.z);
+        if (hSpd < 5.5) spideyVel.addScaledVector(fwd, 4.0);
+        else if (hSpd > 9.5) {
+          const sc = 9.5 / hSpd;
+          spideyVel.x *= sc; spideyVel.z *= sc;
+        }
+      }
+      fovPunch = max(fovPunch, .5);
+      audio.play('webSwing'); audio.play('thwip');
+    }
+    function stopSwing(launch=true, vaulted=false) {
+      if (!swinging) return;
+      swinging = false;
+      swingStrand.mesh.visible = false;
+      swingAnchorMesh.visible = false;
+      if (!launch) return;
+      const speed = spideyVel.length();
+      const horiz = Math.hypot(spideyVel.x, spideyVel.z);
+      if (speed > 3.8) {
+        // 舒缓优雅的脱手弧线：不强行加速、不立刻翻滚；按空格跳出耗尽本次落地前的唯一跳跃！
+        const arcAngle = Math.atan2(spideyVel.y, max(.01, horiz));
+        const loaded = clamp((swingAge - .14) / .22, 0, 1) * clamp(swingPeak / .38, 0, 1);
+        const onUpswing = arcAngle > -.08 && swingAge > .18;
+        const boostMul = overdriveTime > 0 ? 1.10 : 1;
+        if (onUpswing && horiz > 5 && loaded > .18) {
+          const late = clamp((arcAngle - .10) / .38, 0, 1);
+          const kick = (1.1 + min(speed, 13) * .05) * loaded * (1 - .45 * late) * boostMul;
+          const fwd = vec(-sin(yaw), 0, -cos(yaw));
+          spideyVel.addScaledVector(fwd, kick * (1 - .35 * late));
+          spideyVel.y = clamp(max(spideyVel.y * (1.06 + .12 * late), 6.2 + 2.8 * late), 6.2, 11.2);
+          fovPunch = max(fovPunch, .65);
+          audio.play('pointLaunch');
+        } else {
+          spideyVel.y = max(spideyVel.y, vaulted ? 7.6 : 5.8);
+          fovPunch = max(fovPunch, .45);
+        }
+        swingVaulted = !!vaulted;
+        const maxSpd = overdriveTime > 0 ? 15.0 : 12.8;
+        if (spideyVel.length() > maxSpd) spideyVel.setLength(maxSpd);
+      }
+      // 荡完落地前严格只允许跳 1 次：若用空格脱手则已消耗，否则保留剩余次数
+      if (vaulted) {
+        swingAirJumpLeft = 0;
+        airJumps = 0;
+      } else {
+        airJumps = swingAirJumpLeft;
+      }
+    }
+    function startWebZip() {
+      if (!isSpidey()) return;
+      const view = direction();
+      if (view.y < -.58 && hero.position.y > support + 5) {
+        stopSwing(false); zipping = false; strikeZip = false; diving = true; dodgeTimer = 0;
+        spideyVel.set(spideyVel.x * .25, -54, spideyVel.z * .25);
+        fovPunch = max(fovPunch, 6.5);
+        audio.play('dive');
+        spidey.playAction('skill01', { loop: false, speed: 1.5, fade: .08, lock: .45 });
+        return;
+      }
+      const fromSwing = swinging;
+      stopSwing(false); wallRun = false; dodgeTimer = 0; strikeZip = false; swingVaulted = false; vaultFlipping = false;
+      zipStart.copy(hero.position);
+      zipIsLedge = false;
+      // 蛛丝锚点吸附在楼沿/楼角提示点，角色落点稳稳收进屋顶内部，绝不再悬在边缘！
+      if (activePointLaunch) {
+        zipVisualAnchor.copy(activePointLaunch.point);
+        zipTarget.copy(activePointLaunch.landPoint || activePointLaunch.point);
+        zipIsLedge = true;
+        placeWebSplat(activePointLaunch.point, up, 1.8, 4.4);
+      } else {
+        const hitWall = damage.trace(camera.position, view, 92);
+        if (hitWall) {
+          zipVisualAnchor.copy(hitWall.p);
+          zipTarget.copy(hitWall.p);
+          let snappedRoof = false;
+          if (abs(hitWall.normal.y) < .35) {
+            for (const b of blocks) {
+              if (!b.h || b.h < 6) continue;
+              if (abs(hitWall.p.x - b.x) < b.w + 1.2 && abs(hitWall.p.z - b.z) < b.d + 1.2 &&
+                  hitWall.p.y >= b.h - 5.2 && hitWall.p.y <= b.h + .8) {
+                const inset = min(4.2, min(b.w, b.d) * .32);
+                zipTarget.set(
+                  clamp(hitWall.p.x - hitWall.normal.x * inset, b.x - b.w + inset, b.x + b.w - inset),
+                  b.h + .05,
+                  clamp(hitWall.p.z - hitWall.normal.z * inset, b.z - b.d + inset, b.z + b.d - inset)
+                );
+                placeWebSplat(hitWall.p, hitWall.normal, 1.8, 4.4);
+                zipIsLedge = true;
+                snappedRoof = true;
+                break;
+              }
+            }
+          }
+          if (!snappedRoof) {
+            zipTarget.addScaledVector(hitWall.normal, .75);
+            zipIsLedge = hitWall.normal.y > .55;
+            placeWebSplat(hitWall.p, hitWall.normal, 1.8, 4.4);
+          }
+        } else {
+          zipTarget.copy(chest()).addScaledVector(view, fromSwing ? 32 : 28);
+          zipTarget.y = max(2.0, zipTarget.y + 1.2);
+          zipVisualAnchor.copy(zipTarget);
+        }
+      }
+      zipDir.subVectors(zipTarget, zipStart);
+      const dist = max(1, zipDir.length());
+      zipDir.divideScalar(dist);
+      zipDuration = clamp(dist / (fromSwing ? 30 : 26), .42, 1.15);
+      zipTimer = zipDuration;
+      zipArcLift = clamp(dist * (zipIsLedge ? .14 : .11), 1.6, 5.2);
+      zipping = true;
+      ghostSpawnCd = 0;
+      spidey.spawnSonicRing(chest(), zipDir, overdriveTime > 0 ? 0xffd166 : 0xeaf7ff, 3.0, .28);
+      fovPunch = max(fovPunch, fromSwing ? 4.2 : 2.8);
+      audio.play('thwip'); audio.play('webSwing');
+    }
+    function webStrike() {
+      beamCd = BEAM_DELAY;
+      const p = spidey.getHandWorld(1, vec());
+      const view = direction();
+      let best = null, bestScore = Infinity;
+      for (const e of enemies) {
+        if (e.hp <= 0) continue;
+        const toE = targetOf(e).sub(p);
+        const dist = toE.length();
+        if (dist > 68) continue;
+        const align = toE.clone().normalize().dot(view);
+        const score = dist * (1.45 - max(-.2, align));
+        if (score < bestScore) { bestScore = score; best = e; }
+      }
+      audio.play('webStrike');
+      if (!best) {
+        spidey.playAction('skill02', { loop: false, speed: 1.65, fade: .08, lock: .35 });
+        spawnWebLine(p, p.clone().addScaledVector(view, 42), .28, overdriveTime > 0);
+        return;
+      }
+      const tp = targetOf(best);
+      spawnWebLine(p, tp, .36, overdriveTime > 0);
+      // 完整更新 zipStart / zipDuration / zipTarget，并切入专属牵引飞踹状态！
+      stopSwing(false); wallRun = false; dodgeTimer = 0;
+      const fromPlayer = tp.clone().sub(hero.position);
+      const dist = max(1, fromPlayer.length());
+      fromPlayer.divideScalar(dist);
+      if (best.air || best.boss || best.final || dist > 11) {
+        zipStart.copy(hero.position);
+        zipTarget.copy(tp).addScaledVector(fromPlayer, -2.5);
+        zipTarget.y = max(support, zipTarget.y - 0.6);
+        zipVisualAnchor.copy(tp);
+        zipDir.copy(fromPlayer);
+        zipDuration = clamp(dist / 42, .24, .54);
+        zipTimer = zipDuration;
+        zipArcLift = clamp(dist * .09, 1.2, 3.8);
+        zipIsLedge = false;
+        zipping = true;
+        strikeZip = true;
+        strikeTargetEnemy = best;
+        ghostSpawnCd = 0;
+        fovPunch = max(fovPunch, 7.5);
+        spidey.triggerStrikeKick(zipDuration + .18);
+      } else {
+        // 近距地面步兵：强力拽过来接飞踹击飞！
+        const pull = hero.position.clone().sub(best.g.position);
+        pull.y = 0;
+        if (pull.length() > 3.6) {
+          const dest = best.g.position.clone().addScaledVector(pull.normalize(), min(14, pull.length() - 3.0));
+          if (!blocked(dest, .5)) best.g.position.copy(dest);
+        }
+        spidey.triggerStrikeKick(.42);
+        hit(best, overdriveTime > 0 ? 120 : 90, fromPlayer.multiplyScalar(22), false, 3.8);
+        hitstop = .06;
+        fovPunch = max(fovPunch, 5.2);
+      }
+    }
+    function webBlossom() {
+      missileCd = MISSILE_DELAY;
+      audio.play('webBlossom');
+      spidey.playAction('skill03', { loop: false, speed: 1.55, fade: .08, lock: .5 });
+      const center = hero.position.clone();
+      const burstOrigin = chest();
+      if (hero.position.y <= support + .4) spideyVel.y = 11.5;
+      triggerWebWave(center, 20, 65, 4.0);
+      flash(burstOrigin, overdriveTime > 0 ? 0xffd166 : 0xffffff, 9.5, .42);
+      for (let i = 0; i < 16; i++) {
+        const phi = (i / 16) * PI * 2;
+        const elev = (i % 3 === 0) ? .48 : (i % 2 === 0 ? .18 : -.04);
+        const dirV = vec(cos(phi) * cos(elev), sin(elev), sin(phi) * cos(elev));
+        spawnWebLine(burstOrigin, burstOrigin.clone().addScaledVector(dirV, 20 + (i % 3) * 5), .82, overdriveTime > 0 && i % 2 === 0, 2.2);
+      }
+      const targetsList = enemies.filter(e => e.hp > 0)
+        .sort((a, b) => a.g.position.distanceToSquared(center) - b.g.position.distanceToSquared(center))
+        .slice(0, 8);
+      targetsList.forEach((e, i) => {
+        const a = (i / max(1, targetsList.length)) * PI * 2;
+        const p = chest().add(vec(cos(a) * .6, .4, sin(a) * .6));
+        const v = vec(cos(a) * 14, 16, sin(a) * 14);
+        shoot('webHoming', p, v, e, 85);
+        spawnWebLine(p, targetOf(e), .36, overdriveTime > 0);
+      });
+    }
+    function triggerOverdrive() {
+      if (!isSpidey() || overdriveCd > 0) return;
+      overdriveCd = OVERDRIVE_DELAY;
+      overdriveTime = OVERDRIVE_DURATION;
+      overdriveShotCd = .25;
+      spidey.setIronLegs(true);
+      audio.play('overdrive');
+      flash(chest(), 0xffd166, 8, .38);
+      triggerWebWave(hero.position, 15, 45, 2.8);
+      spidey.playAction('skill04', { loop: false, speed: 1.35, fade: .1, lock: .45 });
+      spidey.spawnAfterimage(0xffd166, .45, 0, 0);
+      $('msg').textContent = '钢铁蜘蛛已启动 · 减伤50% / 自动金刃点射';
+      setTimeout(() => { if ($('msg').textContent.startsWith('钢铁蜘蛛已启动')) $('msg').textContent = ''; }, 2400);
+    }
+    function triggerDodge() {
+      if (!isSpidey() || dodgeCd > 0 || wallRun || swinging || zipping) return false;
+      const f = Number(controls.held('forward')) - Number(controls.held('back'));
+      const r = Number(controls.held('right')) - Number(controls.held('left'));
+      const forwardFlat = vec(-sin(yaw), 0, -cos(yaw));
+      const rightFlat = vec(cos(yaw), 0, -sin(yaw));
+      const dir = vec();
+      if (f || r) {
+        dir.addScaledVector(forwardFlat, f).addScaledVector(rightFlat, r).normalize();
+      } else {
+        // 未按方向键时智能后撤侧滑（绝不再原地晃一下！）
+        dir.copy(rightFlat).multiplyScalar(Math.random() < .5 ? 1 : -1).addScaledVector(forwardFlat, -0.55).normalize();
+      }
+      const perfect = senseActive && bulletTime <= 0;
+      dodgeCd = perfect ? .28 : .52;
+      dodgeTimer = .24;
+      dodgeInvuln = perfect ? .65 : .28;
+      const dashSpeed = perfect ? 34 : 26;
+      dodgeVel.copy(dir).multiplyScalar(dashSpeed);
+      spideyVel.copy(dodgeVel);
+      if (hero.position.y <= support + .1) spideyVel.y = perfect ? 6.5 : 4.2;
+      ghostSpawnCd = 0;
+
+      const sideDot = dir.dot(rightFlat);
+      const backDot = -dir.dot(forwardFlat);
+      spidey.triggerDodgeTilt(sideDot >= 0 ? 1 : -1, clamp(backDot, 0, 1));
+      if (backDot > .42) spidey.triggerFlip(-1, .44);
+      else spidey.playAction('dash', { loop: false, speed: 1.85, fade: .04, lock: .26 });
+      const dashCol = perfect ? 0x64b5ff : (overdriveTime > 0 ? 0xffd166 : 0xff4757);
+      spidey.spawnAfterimage(dashCol, .42, 0, sideDot * .45);
+      // 起点炸开破空音爆环 + 反向疾风火花 + 屏幕边缘动感亮闪！
+      spidey.spawnSonicRing(chest(), dir, perfect ? 0x8be9ff : 0xffffff, perfect ? 4.2 : 3.1, .32);
+      for (let i = 0; i < 14; i++) {
+        const spread = vec((Math.random() - .5) * 1.1, Math.random() * .6, (Math.random() - .5) * 1.1);
+        spark(chest(), dir.clone().multiplyScalar(-12 - Math.random() * 8).addScaledVector(spread, 7), .22 + Math.random() * .16, .06, perfect ? 0x8be9ff : 0xeaf7ff, 4);
+      }
+      boostFlashVal = max(boostFlashVal, perfect ? .9 : .54);
+      audio.play('dodge');
+      fovPunch = max(fovPunch, perfect ? 6.8 : 4.2);
+
+      if (perfect) {
+        bulletTime = .68;
+        chargeShotTime = 3.5;
+        dodgeFlashVal = 1;
+        senseActive = false;
+        combo++; comboTimer = 4.5;
+        flash(chest(), 0x64b5ff, 5.5, .28);
+        $('msg').textContent = '完美闪避！';
+        setTimeout(() => { if ($('msg').textContent === '完美闪避！') $('msg').textContent = ''; }, 900);
+      }
+      return true;
+    }
     function missile() {
       interruptRepair();
+      if (isSpidey()) { webBlossom(); return; }
       audio.play('missile');
       missileCd=MISSILE_DELAY;
       const center=hero.position;
@@ -2170,8 +3190,8 @@
     }
 
 
-    // 一次绘制所有导弹的发光尾迹。每条带状网格始终面向相机。
-    const trailLength=16, trailCount=5, trailVertices=trailLength*2;
+    // 一次绘制所有导弹和追踪蛛丝的发光尾迹。每条带状网格始终面向相机。
+    const trailLength=16, trailCount=10, trailVertices=trailLength*2;
     const trailGeo=new T.BufferGeometry();
     const trailPosition=new T.BufferAttribute(new Float32Array(trailCount*trailVertices*3),3);
     trailPosition.setUsage(T.DynamicDrawUsage);
@@ -2240,11 +3260,12 @@
       hp=min(MAX_HP,hp+points);
     }
     function hurtPlayer(amount,incoming) {
-      if(hp<=0 || finale.won)return 0;
+      if(hp<=0 || finale.won || dodgeInvuln>0 || switchInvuln>0)return 0;
       interruptRepair();
-      const lost=Math.min(hp,amount);
+      const dmg = isSpidey() && overdriveTime>0 ? Math.max(1, Math.round(amount * .5)) : amount;
+      const lost=Math.min(hp,dmg);
       hp-=lost;
-      damageFlash=1;
+      damageFlash = isSpidey() ? .42 : .72;
       const side=incoming.x*cos(yaw)-incoming.z*sin(yaw);
       $('damage').style.setProperty('--impact',side>.2?'0% 50%':side<-.2?'100% 50%':'50% 0%');
       audio.play('hurt');
@@ -2256,15 +3277,15 @@
     }
     function updateShots(dt) {
       const player=chest();
-      let ribbonCount=0;
+      let ribbonCount=0, imminent=false;
       for (let i=shots.length-1;i>=0;i--) {
         const s=shots[i], p=s.o.position;
         if(s.life<=0){releaseShot(i);continue}
         s.life-=dt;
         s.age+=dt;
-        if (s.kind==='missile' && s.target?.hp>0 && s.age>.075) {
-          const homing=targetOf(s.target).sub(p).normalize().multiplyScalar(45);
-          s.v.lerp(homing,1-exp(-dt*7));
+        if ((s.kind==='missile' || s.kind==='webHoming') && s.target?.hp>0 && s.age>.075) {
+          const homing=targetOf(s.target).sub(p).normalize().multiplyScalar(s.kind==='webHoming'?62:45);
+          s.v.lerp(homing,1-exp(-dt*(s.kind==='webHoming'?11:7)));
         }
         path.start.copy(p);
         p.addScaledVector(s.v,dt);
@@ -2273,6 +3294,7 @@
         const surface=damage.trace(path.start,s.v.clone().normalize(),path.distance());
         if (surface) path.end.copy(surface.p);
         if (s.kind==='enemy') {
+          if (isSpidey() && p.distanceToSquared(player) < 196 && s.v.clone().normalize().dot(player.clone().sub(p).normalize()) > .68) imminent = true;
           if (path.closestPointToPoint(player,true,closest).distanceToSquared(player)<1.19 &&
               (!surface || path.start.distanceTo(player)<surface.distance)) {
             hurtPlayer(s.target?.final?9:s.target?.boss?7:s.target?.air?5:4,s.v.clone().normalize());
@@ -2292,16 +3314,32 @@
             }
           }
           if(victim) {
-            hit(victim,s.kind==='missile'?80:25,s.v);
+            const isWebShot = s.kind==='web' || s.kind==='webHoming';
+            const dmg = s.dmg ?? (s.kind==='missile'?80:25);
+            hit(victim,dmg,s.v,false,isWebShot ? (s.kind==='webHoming'?3.2:2.2) : 0);
             s.life=0;
           }
         }
         if (s.life>0 && surface) {
           damage.strike(surface,s.kind);
+          if (s.kind==='web' || s.kind==='webHoming') placeWebSplat(surface.p, surface.normal, 1.45, 4.8);
           s.life=0;
         }
         if (s.life<=0) releaseShot(i);
         else if (s.trail && ribbonCount<trailCount) updateTrail(s,ribbonCount++);
+      }
+      if (isSpidey()) {
+        if (imminent && !senseActive && time - lastSenseAudio > .9) {
+          lastSenseAudio = time;
+          audio.play('spiderSense');
+        }
+        senseActive = imminent;
+        senseFlashVal = damp(senseFlashVal, imminent ? .78 : 0, imminent ? 16 : 8, dt);
+        spidey.setSense(imminent, camera, time);
+      } else {
+        senseActive = false;
+        senseFlashVal = 0;
+        spidey.setSense(false, camera, time);
       }
       trailGeo.setDrawRange(0,ribbonCount*(trailLength-1)*6);
       if (ribbonCount) trailPosition.needsUpdate=true;
@@ -2437,7 +3475,359 @@
         spark(landingRing.position,vec(cos(a)*r,Math.random()*3.4,sin(a)*r),.19+Math.random()*.23,.054,0xffca73,13);
       }
     }
+    let vaultFlipping = false, swingGroundTakeoff = false;
+    function updateSpideyPlayer(dt) {
+      const p = hero.position;
+      const wasAirborne = p.y > support + .05;
+      const fast = controls.held('boost');
+      const f = Number(controls.held('forward')) - Number(controls.held('back'));
+      const r = Number(controls.held('right')) - Number(controls.held('left'));
+      const moveDir = vec(r * cos(yaw) - f * sin(yaw), 0, -f * cos(yaw) - r * sin(yaw));
+      const hasInput = moveDir.lengthSq() > .01;
+      if (hasInput) moveDir.normalize();
+      const forwardFlat = vec(-sin(yaw), 0, -cos(yaw));
+      const rightFlat = vec(cos(yaw), 0, -sin(yaw));
+      const boostMul = overdriveTime > 0 ? 1.24 : 1;
+      swingBankInput = -r * .42;
+      activePointLaunch = !swinging && !zipping ? findPointLaunch() : null;
+
+      // 空格键专职跳跃/爬楼，绝不自动触发蛛丝摆荡；摆荡专属鼠标右键！
+      if (perchTimer > 0 && (hasInput || firing || swinging || zipping || p.y > support + .25)) perchTimer = 0;
+      else if (perchTimer > 0) perchTimer = max(0, perchTimer - dt);
+
+      let zipProgSaved = 0, zipEaseSaved = 0;
+      if (zipping) {
+        zipTimer -= dt;
+        const prog = clamp(1 - zipTimer / zipDuration, 0, 1);
+        zipProgSaved = prog;
+        const ease = 1 - Math.pow(1 - prog, 2.2);
+        zipEaseSaved = ease;
+        const desired = vec().lerpVectors(zipStart, zipTarget, ease);
+        desired.y += sin(prog * PI) * zipArcLift;
+        const step = desired.sub(p);
+        if (dt > 1e-4) spideyVel.copy(step).divideScalar(dt);
+        move(p, vec(step.x, 0, step.z), .49);
+        support = floorBelow(p);
+        p.y = max(support, p.y + step.y);
+        ghostSpawnCd -= dt;
+        if (ghostSpawnCd <= 0) {
+          ghostSpawnCd = .06;
+          spidey.spawnAfterimage(strikeZip ? 0xffd166 : (overdriveTime > 0 ? 0xffd166 : 0xff4757), .26, .85, 0);
+        }
+        if (prog >= 1 || p.distanceTo(zipTarget) < (strikeZip ? 2.8 : 2.1)) {
+          const wasStrike = strikeZip;
+          const victim = strikeTargetEnemy;
+          zipping = false; strikeZip = false; strikeTargetEnemy = null;
+          zipStrandL.mesh.visible = zipStrandR.mesh.visible = false;
+          if (wasStrike && victim && victim.hp > 0) {
+            // 牵引飞踹命中结算：强停帧 + 飞溅冲击 + 弹开腾空！
+            hit(victim, overdriveTime > 0 ? 125 : 95, zipDir.clone().multiplyScalar(28), false, 3.8);
+            hitstop = .065;
+            fovPunch = max(fovPunch, 7.5);
+            flash(targetOf(victim), overdriveTime > 0 ? 0xffd166 : 0xffffff, 5.5, .24);
+            spideyVel.copy(forwardFlat).multiplyScalar(-5).add(vec(0, 11.5, 0));
+            spidey.triggerFlip(-1, .46);
+          } else if (controls.held('jump')) {
+            // 仅当玩家明确按住空格时才在落点弹射跳出；否则稳稳落点蹲伏！
+            spideyVel.copy(forwardFlat).multiplyScalar(18 * boostMul);
+            spideyVel.y = 12.8;
+            boostFlashVal = .55; fovPunch = max(fovPunch, 4.4);
+            spidey.triggerFlip(1, .56);
+            audio.play('pointLaunch');
+            swingAirJumpLeft = 0; airJumps = 0;
+          } else {
+            // F 抵达目标点后直接稳稳蹲下栖息，不再强制翻滚！
+            spideyVel.set(0, 0, 0);
+            perchTimer = 3.2;
+            spidey.enterCrouch?.();
+            audio.play('land');
+            swingAirJumpLeft = 1; airJumps = 1;
+          }
+        }
+      } else {
+        zipStrandL.mesh.visible = zipStrandR.mesh.visible = false;
+      }
+
+      if (!zipping && dodgeTimer > 0) {
+        // 真正的全方向高速闪避（彻底不被地面摩擦吞掉位移！）
+        dodgeTimer = max(0, dodgeTimer - dt);
+        const decay = .55 + .45 * (dodgeTimer / .24);
+        spideyVel.x = dodgeVel.x * decay;
+        spideyVel.z = dodgeVel.z * decay;
+        spideyVel.y -= 22 * dt;
+        move(p, vec(spideyVel.x * dt, 0, spideyVel.z * dt), .49);
+        support = floorBelow(p);
+        p.y = max(support, p.y + spideyVel.y * dt);
+        if (p.y <= support + .001) spideyVel.y = 0;
+        ghostSpawnCd -= dt;
+        if (ghostSpawnCd <= 0) {
+          ghostSpawnCd = .052;
+          spidey.spawnAfterimage(bulletTime > 0 ? 0x64b5ff : 0xff4757, .28, 0, dodgeVel.dot(rightFlat) > 0 ? .45 : -.45);
+        }
+      } else if (!zipping && swinging) {
+        swingAge += dt;
+        // 真实两段式电影感单摆：
+        // 1) 地面起荡先柔和拉升离地（y: 0→7.5m），彻底告别贴地走直线！
+        // 2) 进入空中后保持固定绳长真单摆：高处下坠加速 → 弧底侧向掠过 → 顺势上扬减速！
+        const toAnchor = swingAnchor.clone().sub(p);
+        const curDist = max(.01, toAnchor.length());
+        const axis = toAnchor.clone().divideScalar(curDist);
+        const taut = clamp((swingAge - .02) / .14, 0, 1);
+        const tautSmooth = taut * taut * (3 - 2 * taut);
+        let tension = .45;
+        const nextPos = p.clone();
+        const floorH = floorBelow(p);
+
+        if (swingGroundTakeoff) {
+          // 柔和曲线拉升：优雅离开地面，并略微向楼体侧倾弧起
+          spideyVel.y += (10.5 - spideyVel.y) * min(1, dt * 4.8);
+          spideyVel.x += axis.x * 3.2 * dt;
+          spideyVel.z += axis.z * 3.2 * dt;
+          if (hasInput) {
+            spideyVel.x += moveDir.x * 2.0 * dt;
+            spideyVel.z += moveDir.z * 2.0 * dt;
+          }
+          const hSp = Math.hypot(spideyVel.x, spideyVel.z);
+          if (hSp > 9.2) {
+            const sc = 9.2 / hSp;
+            spideyVel.x *= sc; spideyVel.z *= sc;
+          }
+          nextPos.addScaledVector(spideyVel, dt);
+          tension = .72;
+          if (nextPos.y >= floorH + 7.2 || swingAge > .72) {
+            swingGroundTakeoff = false;
+            // 无缝锁定此刻真实绳长（零瞬移/零硬拽！）
+            swingLen = clamp(swingAnchor.distanceTo(nextPos), 12, 23);
+          }
+        } else {
+          // 真实单摆重力 + 克制切向助力 + 自然侧摆 S 弧线
+          spideyVel.y -= 12.8 * (spideyVel.y < 0 ? 1.08 : .94) * dt;
+          if (swingAge < 1.9 && p.y < swingAnchor.y - 3) {
+            const tangent = swingCourse.clone();
+            if (hasInput) tangent.lerp(moveDir, .42);
+            tangent.addScaledVector(axis, -tangent.dot(axis));
+            if (tangent.lengthSq() > .01) {
+              tangent.normalize();
+              const sp = spideyVel.length();
+              const maxAim = overdriveTime > 0 ? 14.0 : 12.0;
+              const pump = (hasInput ? (fast ? 3.2 : 2.6) : 1.6) * boostMul * max(0, 1 - sp / maxAim) * max(0, axis.y);
+              spideyVel.addScaledVector(tangent, pump * tautSmooth * dt);
+            }
+          }
+          spideyVel.multiplyScalar(1 - .05 * dt);
+          // 温和限制侧摆偏移，既能明显感受 3D 弧线又不至于撞墙
+          const latVel = spideyVel.dot(rightFlat);
+          if (abs(latVel) > 6.2) spideyVel.addScaledVector(rightFlat, -Math.sign(latVel) * (abs(latVel) - 6.2) * min(1, dt * 6));
+
+          nextPos.addScaledVector(spideyVel, dt);
+          const relOut = nextPos.clone().sub(swingAnchor);
+          const dist = relOut.length();
+          tension = .35;
+          if (dist >= swingLen && dist > .01) {
+            const n = relOut.divideScalar(dist);
+            nextPos.copy(swingAnchor).addScaledVector(n, swingLen);
+            const radial = spideyVel.dot(n);
+            if (radial > 0) {
+              const preSpeed = spideyVel.length();
+              spideyVel.addScaledVector(n, -radial * tautSmooth);
+              const postSpeed = spideyVel.length();
+              if (postSpeed > .4 && preSpeed > postSpeed) {
+                const recover = postSpeed + (preSpeed - postSpeed) * .84;
+                spideyVel.multiplyScalar(recover / postSpeed);
+              }
+              tension = clamp(radial / 8 + clamp(axis.y, 0, 1) * .65, .32, 1);
+            }
+          }
+        }
+        swingTension = damp(swingTension, tension, 12, dt);
+        swingPeak = max(swingTension, swingPeak - dt * .9);
+        const maxSwg = overdriveTime > 0 ? 14.2 : 12.0;
+        if (spideyVel.length() > maxSwg) spideyVel.setLength(maxSwg);
+        nextPos.x = clamp(nextPos.x, -260, 260);
+        nextPos.z = clamp(nextPos.z, -260, 260);
+        if (!blocked(nextPos, .49)) p.copy(nextPos);
+        else { wallRun = true; wallFaceDir.copy(hasInput ? moveDir : forwardFlat); wallClimbSpeed = 3.8 * boostMul; stopSwing(false); spideyVel.set(0, wallClimbSpeed, 0); }
+        support = floorBelow(p);
+        if (p.y <= support + .05 && spideyVel.y < 0) {
+          p.y = support + .05;
+          spideyVel.y = max(0, spideyVel.y * -.15);
+          airJumps = 1; swingAirJumpLeft = 1;
+          if (Math.hypot(spideyVel.x, spideyVel.z) < 6 && !mouseR) { stopSwing(false); audio.play('land'); }
+        }
+        if (swinging) {
+          swingAnchorMeshScale = damp(swingAnchorMeshScale, 1, 14, dt);
+          swingAnchorMesh.scale.setScalar(swingAnchorMeshScale);
+          swingBankInput = clamp(-spideyVel.dot(rightFlat) / 22 - r * .28, -.55, .55);
+        }
+      } else if (!zipping) {
+        swingStrand.mesh.visible = false;
+        swingAnchorMesh.visible = false;
+        const probe = p.clone().addScaledVector(moveDir, .72);
+        const hitBuilding = hasInput && blocked(probe, .52) && p.y < 140;
+        if (hitBuilding && (fast || controls.held('jump') || f > 0 && wallRun)) {
+          wallRun = true;
+          wallFaceDir.copy(moveDir);
+          // 攀爬速度与 Mixamo 攀爬动作的真实手部行程严格匹配（动作原速≈0.70m/s，按倍率播放）
+          wallClimbSpeed = (fast ? 6.0 : 3.8) * boostMul;
+          p.y += wallClimbSpeed * dt;
+          spideyVel.set(0, wallClimbSpeed, 0);
+          airJumps = 1; swingAirJumpLeft = 1;
+          if (!blocked(p.clone().addScaledVector(moveDir, .9), .49)) {
+            wallRun = false;
+            wallClimbSpeed = 0;
+            move(p, moveDir.clone().multiplyScalar(1.9), .49);
+            spideyVel.copy(moveDir).multiplyScalar(15);
+            spideyVel.y = 10.5;
+            spidey.triggerFlip(1, .54);
+          }
+        } else {
+          wallRun = false;
+          wallClimbSpeed = 0;
+          const onGround = p.y <= support + .08;
+          const moveSpeed = (onGround ? (fast ? 20.5 : 11) : (fast ? 20 : 14.5)) * boostMul;
+          if (onGround) {
+            spideyVel.x = lerp(spideyVel.x, moveDir.x * moveSpeed, min(1, dt * 11));
+            spideyVel.z = lerp(spideyVel.z, moveDir.z * moveSpeed, min(1, dt * 11));
+          } else {
+            const curH = Math.hypot(spideyVel.x, spideyVel.z);
+            if (hasInput) {
+              spideyVel.x += moveDir.x * (curH > moveSpeed ? 14 : 26) * dt;
+              spideyVel.z += moveDir.z * (curH > moveSpeed ? 14 : 26) * dt;
+            }
+            spideyVel.x *= 1 - .18 * dt;
+            spideyVel.z *= 1 - .18 * dt;
+            const postH = Math.hypot(spideyVel.x, spideyVel.z);
+            const airCap = max(moveSpeed, curH);
+            if (postH > airCap && postH > .01) {
+              const sc = airCap / postH;
+              spideyVel.x *= sc; spideyVel.z *= sc;
+            }
+          }
+          if (diving) spideyVel.y = max(-86, spideyVel.y - 135 * dt);
+          else spideyVel.y -= 24.5 * dt;
+          move(p, vec(spideyVel.x * dt, 0, spideyVel.z * dt), .49);
+          support = floorBelow(p);
+          const preFallY = spideyVel.y;
+          p.y = max(support, p.y + spideyVel.y * dt);
+          // 荡蛛丝过程中按了空格跳出：按剩余落地时间提前起翻，保证空翻恰好在落地瞬间完成（不在地上翻）
+          if (swingVaulted && preFallY < -.5) {
+            const hgt = p.y - support;
+            const vDown = -preFallY;
+            const tGround = (-vDown + Math.sqrt(vDown * vDown + 2 * 24.5 * max(0, hgt))) / 24.5;
+            if (hgt > 1.6 && tGround <= .62) {
+              swingVaulted = false;
+              vaultFlipping = true;
+              spidey.triggerFlip(1, clamp(tGround, .4, .62));
+            } else if (hgt <= 1.6) swingVaulted = false;
+          }
+          if (p.y <= support + .001) {
+            if (swingVaulted || vaultFlipping) {
+              // 落地：翻滚收势成单膝蹲落地，短暂停顿后可立即操作
+              swingVaulted = false; vaultFlipping = false;
+              spidey.enterCrouch?.();
+              if (!hasInput) perchTimer = max(perchTimer, .45);
+            }
+            if (diving) {
+              hardLanding(p);
+              triggerWebWave(p, 16, 60, 3.4);
+              fovPunch = max(fovPunch, 6.2);
+            } else if (wasAirborne && preFallY < -16) {
+              hardLanding(p);
+              if (support > 1.2) perchTimer = 1.5;
+              fovPunch = max(fovPunch, 3.4);
+            } else if (wasAirborne && preFallY < -7) {
+              // 地面普通落地自然站立，不再强行蹲下；仅楼顶落地栖息蹲伏！
+              if (support > 1.2) perchTimer = 1.1;
+              audio.play('land');
+            }
+            diving = false;
+            spideyVel.y = 0;
+            airJumps = 1;
+            swingAirJumpLeft = 1;
+          }
+        }
+      }
+
+      support = floorBelow(p);
+      const curbHeight = curb(p);
+      // 角色朝向跟随运动方向（摆荡/滞空/奔跑），仅射击/闪避/静止瞄准时才面向镜头，告别“炮塔式”转身
+      {
+        const hv = Math.hypot(spideyVel.x, spideyVel.z);
+        let faceT = null, faceRate = 10;
+        if (wallRun) { faceT = Math.atan2(wallFaceDir.x, wallFaceDir.z); faceRate = 30; }
+        else if (zipping) { faceT = Math.atan2(zipDir.x, zipDir.z); faceRate = 14; }
+        else if (dodgeTimer > 0 || firing || handCd > .04) faceT = PI + yaw;
+        else if ((swinging || p.y > support + .22) && hv > 2.2) { faceT = Math.atan2(spideyVel.x, spideyVel.z); faceRate = 5.5; }
+        else if (hasInput && hv > .8) { faceT = Math.atan2(moveDir.x, moveDir.z); faceRate = 12; }
+        if (faceT !== null) {
+          const dA = Math.atan2(sin(faceT - spideyFaceYaw), cos(faceT - spideyFaceYaw));
+          spideyFaceYaw += dA * min(1, dt * faceRate);
+        }
+        hero.rotation.y = spideyFaceYaw;
+      }
+      spidey.setIronLegs(overdriveTime > 0);
+      const horizSpeed = Math.hypot(spideyVel.x, spideyVel.z);
+      const totalSpeed = spideyVel.length();
+      const isIdlePerched = !hasInput && !firing && !swinging && !zipping && !wallRun && p.y <= support + .12 && (perchTimer > 0 || support > 1.2 || controls.held('descend'));
+      spidey.update(dt, {
+        moving: hasInput || horizSpeed > 1.2,
+        fast: fast || horizSpeed > 15,
+        swinging, zipping, strikeZip, diving, wallRun,
+        perching: isIdlePerched,
+        firing: firing || handCd > .04,
+        airborne: p.y > support + .22,
+        dead: hp <= 0,
+        speedRatio: horizSpeed / 11,
+        swingSide,
+        swingAnchor: swinging ? swingAnchor : null,
+        zipTarget: zipping ? zipTarget : null,
+        velY: spideyVel.y,
+        bank: swingBankInput,
+        horizSpeed,
+        climbSpeed: wallClimbSpeed
+      });
+      // 在骨骼和 IK 更新后刷新蛛丝带，高速下丝线也严丝合缝贴紧手腕！
+      hero.updateMatrixWorld(true);
+      if (zipping) {
+        const shotProg = clamp(zipProgSaved / .22, 0, 1);
+        const whip = max(0, 1 - zipProgSaved * 3.8) * .48;
+        const sag = (1 - zipEaseSaved) * .7;
+        updateWebRibbon(zipStrandL, spidey.getHandWorld(0, vec()), zipVisualAnchor, { prog: shotProg, whip, sag, phase: time, gold: overdriveTime > 0 });
+        updateWebRibbon(zipStrandR, spidey.getHandWorld(1, vec()), zipVisualAnchor, { prog: shotProg, whip, sag, phase: time + .2, gold: overdriveTime > 0 });
+      } else if (swinging) {
+        const hand = spidey.getHandWorld(swingSide, vec());
+        const shotProg = clamp(swingAge / .075, 0, 1);
+        const whip = max(0, 1 - swingAge / .28) * .68 * (1 - swingTension * .4);
+        const sag = max(0, 1 - swingTension) * 1.15 * clamp(swingAge / .1, 0, 1);
+        updateWebRibbon(swingStrand, hand, swingAnchor, {
+          prog: shotProg, whip, sag,
+          width: overdriveTime > 0 ? .062 : .052,
+          phase: time, gold: overdriveTime > 0
+        });
+      }
+
+      // 冲刺/闪避/飞跃/高速摆荡时，双肩拉出动势气流拖尾丝带！
+      const showDashTrails = dodgeTimer > 0 || zipping || strikeZip || (swinging && totalSpeed > 18) || (fast && hasInput);
+      const trailCol = bulletTime > 0 ? 0x64b5ff : (overdriveTime > 0 ? 0xffd166 : 0xdcf4ff);
+      const cPos = spidey.getChestWorld(vec());
+      const lOff = cPos.clone().addScaledVector(rightFlat, -.34).add(vec(0, .14, 0));
+      const rOff = cPos.clone().addScaledVector(rightFlat, .34).add(vec(0, .14, 0));
+      updateDashTrail(dashTrailL, lOff, showDashTrails, trailCol, dt);
+      updateDashTrail(dashTrailR, rOff, showDashTrails, overdriveTime > 0 ? 0xffd166 : (dodgeTimer > 0 ? 0xff5c6d : trailCol), dt);
+      if (fast && hasInput && !swinging && !zipping && dodgeTimer <= 0 && Math.random() < dt * 8) {
+        spark(hero.position.clone().add(vec((Math.random() - .5) * .6, .15, (Math.random() - .5) * .6)), moveDir.clone().multiplyScalar(-9).add(vec(0, 1.8, 0)), .18, .048, 0xe8f6ff, 6);
+      }
+      landingTime = max(0, landingTime - dt);
+      landingRing.visible = landingTime > 0;
+      landingRing.scale.setScalar(.3 + (.38 - landingTime) * 16);
+      landingRing.material.opacity = landingTime * 1.9;
+      contact.visible = p.y - support < 7;
+      contact.position.set(p.x, max(curbHeight, support) + .018, p.z);
+      armorShadow.opacity = .82 * max(0, 1 - (p.y - support) / 7);
+      audio.wind(swinging || zipping || diving || dodgeTimer > 0 || totalSpeed > 15, totalSpeed);
+    }
     function updatePlayer(dt) {
+      if (isSpidey()) { updateSpideyPlayer(dt); return; }
       const wasAirborne=fly || hero.position.y>support+.01;
       const climbing=!diving && controls.held('jump');
       if (climbing) {
@@ -2476,24 +3866,61 @@
       animateArmor(dt,!!(r||f),fast);
     }
 
-    // 沿人物到相机的线段检查遮挡，靠近楼角时收回镜头。
-    function followCamera() {
+    // 沿人物到相机的线段检查遮挡。蜘蛛侠拥有弹簧滞后、速度拉远、转向侧倾与动态 FOV。
+    function followCamera(dt = 1/60) {
       const look=direction(), pivot=chest();
-      const delta=vec(.78*cos(yaw),.63,-.78*sin(yaw)).addScaledVector(look,-5.56);
+      const sp = isSpidey() && !menu;
+      const spd = sp ? spideyVel.length() : 0;
+      const pullBack = sp ? clamp((spd - 11) * .06, 0, 1.8) + (swinging ? .5 : zipping ? 1.0 : 0) : 0;
+      const dropY = sp && swinging ? -.32 * clamp((spd - 12) / 28, 0, 1) : 0;
+      const delta=vec(.78*cos(yaw),.63 + dropY,-.78*sin(yaw)).addScaledVector(look,-(5.56 + pullBack));
       const test=vec();
       let distance=1;
       for (let i=1;i<=16;i++) {
         test.copy(pivot).addScaledVector(delta,i/16);
         if (blocked(test,.24)) { distance=(i-1)/16; break }
       }
-      camera.position.copy(pivot).addScaledVector(delta,max(.09,distance));
-      camera.position.y=max(.35,camera.position.y);
-      if (!reducedMotion.matches && damageFlash>0) {
-        camera.position.x+=.066*damageFlash*sin(time*93);
-        camera.position.y+=.052*damageFlash*sin(time*78);
+      const desiredPos = pivot.clone().addScaledVector(delta,max(.09,distance));
+      desiredPos.y = max(.38, desiredPos.y);
+      const desiredLook = desiredPos.clone().add(look);
+      if (sp) {
+        if (!camSpringReady) {
+          camSpringPos.copy(desiredPos);
+          camSpringLook.copy(desiredLook);
+          camSpringReady = true;
+        }
+        const lagRate = distance < .85 ? 24 : swinging || zipping ? 11.5 : 16;
+        camSpringPos.lerp(desiredPos, min(1, 1 - exp(-lagRate * dt)));
+        camSpringLook.lerp(desiredLook, min(1, 1 - exp(-20 * dt)));
+        camera.position.copy(camSpringPos);
+        camera.position.y = max(.38, camera.position.y);
+      } else {
+        camera.position.copy(desiredPos);
+        camSpringReady = false;
       }
-      camera.lookAt(camera.position.clone().add(look));
-      body.visible=distance>.12;
+      if (!reducedMotion.matches && damageFlash>0) {
+        const amp = isSpidey() ? .022 : .048;
+        camera.position.x+=amp*damageFlash*sin(time*72);
+        camera.position.y+=amp*.75*damageFlash*sin(time*58);
+      } else if (sp && !reducedMotion.matches && spd > 20 && (swinging || zipping || diving)) {
+        const shake = clamp((spd - 20) / 36, 0, 1) * (hero.position.y - support < 9 ? .06 : .03);
+        camera.position.x += shake * sin(time * 58);
+        camera.position.y += shake * .8 * cos(time * 49);
+      }
+      camera.lookAt(sp ? camSpringLook : desiredLook);
+      const targetBank = sp ? clamp(swingBankInput * .2, -.09, .09) : 0;
+      camBank = damp(camBank, targetBank, 7.5, dt);
+      if (abs(camBank) > .001) camera.rotateZ(camBank);
+      fovPunch = max(0, fovPunch - dt * 16);
+      const spideyFov = 63 + clamp((spd - 10) * .16, 0, 5) + (swinging ? .5 : zipping ? 2.5 : 0) + fovPunch;
+      const targetFov = menu ? 31 : sp ? min(82, spideyFov) : fly && controls.held('boost') ? 70 : 63;
+      curCamFov = damp(curCamFov, targetFov, 9.5, dt);
+      if (abs(camera.fov - curCamFov) > .05) {
+        camera.fov = curCamFov;
+        camera.updateProjectionMatrix();
+      }
+      if (isSpidey()) spidey.setVisible(distance > .12);
+      else body.visible=distance>.12;
     }
 
     function cooldown(id,remaining,total) {
@@ -2507,46 +3934,107 @@
       if(damageFlash===1) hudTimer=0;
       damageFlash=max(0,damageFlash-dt*1.6);
       hitFlash=max(0,hitFlash-dt);
+      dodgeFlashVal=max(0,dodgeFlashVal-dt*1.9);
+      boostFlashVal=max(0,boostFlashVal-dt*2.4);
       const pulse=hp<=28 ? .21+(reducedMotion.matches?0:.095*sin(time*5)) : 0;
       $('damage').style.opacity=max(.92*damageFlash,pulse);
+      $('senseFlash').style.opacity=isSpidey()?senseFlashVal:0;
+      $('dodgeFlash').style.opacity=dodgeFlashVal*.85;
+      $('boostFlash').style.opacity=isSpidey()?boostFlashVal*.78:0;
       $('hitMark').style.opacity=hitFlash/.16;
       hudTimer-=dt;
       if (hudTimer>0) return;
       hudTimer=.05;
       $('health').textContent=hp+'%';
       $('healthBar').style.transform='scaleX('+hp/MAX_HP+')';
-      const repairing=hp>0 && hp<MAX_HP && !repairWait;
-      $('repair').hidden=hp<=0 || hp>=MAX_HP;
+      const repairing=!isSpidey() && hp>0 && hp<MAX_HP && !repairWait;
+      $('repair').hidden=isSpidey() || hp<=0 || hp>=MAX_HP;
       $('repair').classList.toggle('active',repairing);
       $('repair').textContent=repairing?'修复中':'修复 '+repairWait.toFixed(1)+'s';
       $('hud').style.setProperty('--hp',repairing?'#7dffd1':hp<=28?'#ff7857':'var(--ice)');
       $('altitude').textContent=hero.position.y.toFixed(1)+' m';
-      $('mode').textContent=diving?'快速降落':fly?'悬停 / 飞行':hero.position.y>support?'跳跃':support>0?'平台':'地面';
+      if (isSpidey()) {
+        $('mode').textContent = bulletTime>0 ? '完美闪避' : dodgeTimer>0 ? '闪避翻滚' : strikeZip ? '牵引飞踹' : diving ? '蛛丝震地' : zipping ? '蛛丝飞跃' : wallRun ? '爬墙奔跑' : swinging ? '蛛丝摆荡' : (hero.position.y<=support+.12 && (perchTimer>0 || support>1.2 || controls.held('descend')) && !controls.held('forward') && !controls.held('back') && !controls.held('left') && !controls.held('right')) ? '蹲伏栖息' : hero.position.y>support+.2 ? '滞空' : support>0 ? '楼顶 / 平台' : '地面';
+        $('overdriveBadge').hidden = overdriveTime <= 0;
+        $('combo').style.opacity = combo >= 2 ? '1' : '0';
+        $('comboNum').textContent = '×' + combo;
+        const odItem = $('overdrive');
+        odItem.classList.toggle('active-mode', overdriveTime > 0);
+        if (overdriveTime > 0) {
+          odItem.classList.remove('charging');
+          odItem.querySelector('em').textContent = (Math.ceil(overdriveTime * 10) / 10).toFixed(1) + 's';
+          odItem.querySelector('i').style.transform = 'scaleX(' + (overdriveTime / OVERDRIVE_DURATION) + ')';
+        } else {
+          cooldown('overdrive', overdriveCd, OVERDRIVE_DELAY);
+        }
+      } else {
+        $('mode').textContent=diving?'快速降落':fly?'悬停 / 飞行':hero.position.y>support?'跳跃':support>0?'平台':'地面';
+        $('overdriveBadge').hidden = true;
+        $('combo').style.opacity = '0';
+      }
       $('kills').textContent=kills+' / '+(spawns.length+1);
-      $('msg').textContent=finale.hud();
+      $('msg').textContent=finale.hud() || $('msg').textContent;
       cooldown('beam',beamCd,BEAM_DELAY);
       cooldown('missile',missileCd,MISSILE_DELAY);
     }
     function tick(dt) {
+      if (hitstop > 0) {
+        hitstop = max(0, hitstop - dt);
+        updateEffects(dt * .25);
+        return;
+      }
+      const realDt = dt;
+      if (bulletTime > 0) {
+        bulletTime = max(0, bulletTime - realDt);
+        dt *= .28;
+      }
       finale.update(dt);
       if(!finale.frozen) {
         time+=dt;
-        handCd=max(0,handCd-dt);
-        beamCd=max(0,beamCd-dt);
-        missileCd=max(0,missileCd-dt);
-        if(!finale.locked)updatePlayer(dt);
-        followCamera();
+        handCd=max(0,handCd-realDt);
+        beamCd=max(0,beamCd-realDt);
+        missileCd=max(0,missileCd-realDt);
+        overdriveCd=max(0,overdriveCd-realDt);
+        dodgeCd=max(0,dodgeCd-realDt);
+        dodgeInvuln=max(0,dodgeInvuln-realDt);
+        chargeShotTime=max(0,chargeShotTime-realDt);
+        switchInvuln=max(0,switchInvuln-realDt);
+        if (comboTimer > 0) {
+          comboTimer = max(0, comboTimer - realDt);
+          if (comboTimer <= 0) combo = 0;
+        }
+        if (overdriveTime > 0) {
+          overdriveTime = max(0, overdriveTime - realDt);
+          overdriveShotCd -= realDt;
+          if (isSpidey() && overdriveShotCd <= 0) {
+            overdriveShotCd = .88;
+            const near = enemies.filter(e => e.hp > 0 && e.g.position.distanceTo(hero.position) < 20)
+              .sort((a, b) => a.g.position.distanceToSquared(hero.position) - b.g.position.distanceToSquared(hero.position))[0];
+            if (near) {
+              const legIdx = Math.floor(time * 3) % 4;
+              spidey.triggerLegStrike(legIdx);
+              const tip = spidey.getLegTipWorld(legIdx, vec());
+              flash(tip, 0xffd166, 1.8, .16);
+              spawnWebLine(tip, targetOf(near), .24, true);
+              hit(near, 28, vec(0, 6, 0), false, 1.8);
+            }
+          }
+          if (overdriveTime <= 0) spidey.setIronLegs(false);
+        }
+        if(!finale.locked)updatePlayer(bulletTime > 0 ? realDt * .85 : dt);
+        followCamera(realDt);
+        updateSpeedLines(realDt, isSpidey() ? (controls.held('boost') && spideyVel.length() > 14 ? max(24, spideyVel.length()) : spideyVel.length()) : 0, isSpidey() && !menu && (zipping || diving || dodgeTimer > 0 || (controls.held('boost') && spideyVel.length() > 14) || spideyVel.length() > 21));
         if (!finale.locked && firing && handCd<=0) handCannon();
         enemyFlight.update(dt,time);
         updateShots(dt);
-        repairArmor(dt);
+        if (!isSpidey()) repairArmor(dt);
         damage.update(dt);
         wreckage.update(dt);
         crowd.update(dt);
         updateEffects(dt);
       }
       if(finale.locked)audio.thrust(false,false);
-      updateHud(dt);
+      updateHud(realDt);
     }
 
 
@@ -2556,9 +4044,23 @@
       crowd.reset();
       damage.reset();
       tracker.reset();
+      dashTrailL.mesh.visible = dashTrailR.mesh.visible = false;
+      dashTrailL.alpha = dashTrailR.alpha = 0;
+      clearWebStates();
+      for (const s of webSplats) { s.o.visible = false; s.life = 0; }
+      for (const w of webLineFx) scene.remove(w.o);
+      webLineFx.length = 0;
+      webWaveRing.visible = false;
       diving=landingRing.visible=false;
-      support=landingTime=0;
-      time=kills=hitFlash=beamTime=0;
+      support=landingTime=webWaveTime=0;
+      time=kills=hitFlash=beamTime=overdriveCd=overdriveTime=dodgeCd=dodgeInvuln=0;
+      bulletTime=chargeShotTime=switchInvuln=combo=comboTimer=hitstop=senseFlashVal=dodgeFlashVal=boostFlashVal=0;
+      camSpringReady=false; camBank=0; fovPunch=0; curCamFov=63; speedLineAlpha=0;
+      swingBankInput=0; swingAge=0; swingTension=0; swingPeak=0; swingBack=false;
+      speedCanvas.style.opacity='0';
+      spidey.setIronLegs(false);
+      spideyVel.set(0,0,0);
+      airJumps=1; swingAirJumpLeft=1; spideyFaceYaw=PI;
       restoreArmor();
       fly=false;
       vy=hold=yaw=0;
@@ -2568,7 +4070,8 @@
       gait.reset(hero.position);
       curbLift=0;
       body.rotation.set(0,0,0);
-      body.visible=true;
+      body.visible=!isSpidey();
+      spidey.setVisible(isSpidey());
       torso.rotation.set(0,0,0);
       head.rotation.set(0,0,0);
       beamGroup.visible=false;
@@ -2578,16 +4081,21 @@
       for (const a of particles) a.life=0;
       sparks.count=0;
       trailGeo.setDrawRange(0,0);
+      currentWave = 1;
       enemies.forEach((e,i)=>{
         const [x,z]=spawns[i];
-        e.hp=e.maxHp;
-        e.g.visible=true;
+        e.hp=e.wave===1?e.maxHp:0;
+        e.webbed=0;
+        if (e.wrap) e.wrap.visible=false;
+        e.g.visible=e.wave===1;
         e.g.position.set(x,e.boss?22:e.air?8+i%5:0,z);
         e.g.rotation.set(0,Math.atan2(-x,-z),0);
         for (const leg of e.legs) leg.rotation.x=0;
       });
       enemyFlight.reset();
-      animateArmor(1,false,false);
+      for (const e of enemies) if (e.wave > 1) e.hp = 0;
+      if (isSpidey()) spidey.update(.05, { moving: false });
+      else animateArmor(1,false,false);
       followCamera();
     }
 
@@ -2597,6 +4105,9 @@
       audio.pause();
       controls.clear();
       firing=false;
+      mouseR=false;
+      stopSwing(false);
+      speedCanvas.style.opacity='0';
       $('hud').hidden=true;
       $('cover').hidden=false;
       const revive=hp<=0 && finale.canRevive();
@@ -2644,15 +4155,38 @@
       yaw-=e.movementX*.002;
       pitch=clamp(pitch-e.movementY*.002,-1,1);
     });
+    let mouseR = false;
+    addEventListener('contextmenu', e => { if (active) e.preventDefault(); });
     canvas.addEventListener('mousedown',e=>{
-      if (!active || e.button!==0) return;
-      firing=true;
+      if (!active) return;
+      if (e.button===0) firing=true;
+      if (e.button===2) {
+        mouseR=true;
+        if (isSpidey() && !finale.locked) startSwing();
+      }
       if (!document.pointerLockElement) lockMouse();
     });
-    addEventListener('mouseup',e=>{ if (!e.button) firing=false });
+    addEventListener('mouseup',e=>{
+      if (e.button===0) firing=false;
+      if (e.button===2) {
+        mouseR=false;
+        if (isSpidey()) stopSwing(true);
+      }
+    });
     addEventListener('keydown',e=>{
       if (!active) return;
       if (e.code==='Escape') { pause(); return }
+      if (e.code==='Digit1') { setHero('ironman', true); return }
+      if (e.code==='Digit2') { setHero('spiderman', true); return }
+      if (e.code==='Tab') { e.preventDefault(); setHero(isSpidey()?'ironman':'spiderman', true); return }
+      if (e.code==='KeyT' && !e.repeat) {
+        const next = atmosphere.cyclePreset();
+        syncSceneButtons(next.id);
+        $('msg').textContent = '场景：' + next.label;
+        setTimeout(() => { if ($('msg').textContent.startsWith('场景：')) $('msg').textContent = ''; }, 1100);
+        return;
+      }
+      if (e.code==='KeyL' && isSpidey() && !e.repeat && !finale.locked) { triggerOverdrive(); hudTimer=0; return }
       const action=controls.press(e);
       if (!action) return;
       if (action==='sound') { $('sound').click(); return }
@@ -2660,23 +4194,49 @@
         controls.release(e.code);
         return;
       }
+      if (action==='boost' && isSpidey()) triggerDodge();
       if (action==='jump') {
         hold=0;
-        if(diving) { diving=false; fly=true; vy=0; }
-        else if (!fly && hero.position.y<=support+.1) { vy=7; audio.play('jump'); }
+        if (isSpidey()) {
+          if (diving) { diving=false; spideyVel.y=8; }
+          else if (wallRun) {
+            wallRun=false;
+            spideyVel.set(sin(yaw)*14, 15, cos(yaw)*14);
+            spidey.triggerFlip(-1, .48);
+            audio.play('jump');
+          } else if (swinging) {
+            stopSwing(true, true);
+          } else if (hero.position.y<=support+.15) {
+            spideyVel.y=12.8; airJumps=1; swingAirJumpLeft=1; audio.play('jump');
+          } else if (airJumps>0) {
+            airJumps=0; swingAirJumpLeft=0;
+            spideyVel.y=13;
+            spideyVel.addScaledVector(vec(-sin(yaw),0,-cos(yaw)), 4.5);
+            audio.play('jump');
+            spidey.triggerFlip(1, .48);
+          }
+        } else {
+          if(diving) { diving=false; fly=true; vy=0; }
+          else if (!fly && hero.position.y<=support+.1) { vy=7; audio.play('jump'); }
+        }
       }
       if(action==='radar') tracker.cycle();
-      if(action==='dive' && hero.position.y>support+.01) {
-        diving=!diving;
-        fly=true;
-        vy=diving?-34:0;
-        if(diving) audio.play('dive');
+      if(action==='dive') {
+        if (isSpidey()) startWebZip();
+        else if (hero.position.y>support+.01) {
+          diving=!diving;
+          fly=true;
+          vy=diving?-34:0;
+          if(diving) audio.play('dive');
+        }
       }
       if (action==='beam' && beamCd<=0) beam();
       if (action==='missile' && missileCd<=0) missile();
       hudTimer=0;
     });
-    addEventListener('keyup',e=>controls.release(e.code));
+    addEventListener('keyup',e=>{
+      controls.release(e.code);
+    });
 
     let last=performance.now();
     quality();

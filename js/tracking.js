@@ -1,5 +1,5 @@
 // 同一层 HUD 绘制目标标签与雷达。视野外用方位箭头，建筑后用虚线提示。
-function createTracker({T,canvas,hero,camera,enemies,damage,captain}) {
+function createTracker({T,canvas,hero,camera,enemies,damage,captain,getTheme,getPointLaunch}) {
   const ctx=canvas.getContext('2d'), point=new T.Vector3(), ray=new T.Vector3();
   const ta=2*Math.PI;
   const contacts=[];
@@ -13,7 +13,7 @@ function createTracker({T,canvas,hero,camera,enemies,damage,captain}) {
     ctx.clearRect(0,0,w,h);
     if(mode===2)return;
     const compact=w<800||h<560;
-    const scan=time<lastScan||time-lastScan>.14;
+    const scan=time<lastScan||time-lastScan>.24;
     if(scan)lastScan=time;
     const c=Math.cos(yaw),s=Math.sin(yaw);
     let range=75;
@@ -50,16 +50,17 @@ function createTracker({T,canvas,hero,camera,enemies,damage,captain}) {
     ctx.save();
     ctx.translate(cx,cy);
     ctx.lineWidth=1;
+    const spidey=getTheme?.()==='spiderman';
     ctx.beginPath();ctx.arc(0,0,radius,0,ta);
-    ctx.fillStyle='rgba(3,16,26,.69)';ctx.fill();
-    ctx.strokeStyle='#aee7fbac';ctx.stroke();
-    ctx.fillStyle='#95dfff1c';
+    ctx.fillStyle=spidey?'rgba(24,6,14,.72)':'rgba(3,16,26,.69)';ctx.fill();
+    ctx.strokeStyle=spidey?'#ff6b7ab8':'#aee7fbac';ctx.stroke();
+    ctx.fillStyle=spidey?'#ff6b7a1f':'#95dfff1c';
     ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,radius,-2.25,-.89);ctx.fill();
-    ctx.strokeStyle='#a0d4f347';
+    ctx.strokeStyle=spidey?'#ff98a44a':'#a0d4f347';
     ctx.beginPath();ctx.arc(0,0,radius*.5,0,ta);ctx.stroke();
     ctx.beginPath();ctx.moveTo(-radius,0);ctx.lineTo(radius,0);
     ctx.moveTo(0,-radius);ctx.lineTo(0,radius);ctx.stroke();
-    ctx.fillStyle='#c7f9ff';
+    ctx.fillStyle=spidey?'#ffccd2':'#c7f9ff';
     ctx.beginPath();ctx.moveTo(0,-6);ctx.lineTo(-4,4);ctx.lineTo(0,2);ctx.lineTo(4,4);ctx.fill();
     for (const t of alive) {
       const x=t.rx*(radius-6)/range,y=t.ry*(radius-6)/range;
@@ -69,6 +70,10 @@ function createTracker({T,canvas,hero,camera,enemies,damage,captain}) {
         ctx.moveTo(x,y-r);ctx.lineTo(x+r,y);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y);ctx.closePath();
       }else ctx.arc(x,y,2.8,0,ta);
       ctx.stroke();ctx.fill();
+      if(t.e.webbed>0){
+        ctx.strokeStyle='#ffffff';ctx.lineWidth=1.2;
+        ctx.beginPath();ctx.arc(x,y,5.6,0,ta);ctx.stroke();ctx.lineWidth=1;
+      }
     }
     ctx.font='bold 11px monospace';ctx.textAlign='center';
     if(ally) {
@@ -123,7 +128,7 @@ function createTracker({T,canvas,hero,camera,enemies,damage,captain}) {
       }
       const focus=Math.hypot(x-w/2,y-h/2)<Math.min(w,h)*.155;
       const wide=e.boss||focus||e.hp<e.maxHp;
-      const label=(e.final?'灭霸 ':e.boss?'巨兽 ':e.air?'◇ ':'')+t.distance+'m'+(wide?'  '+e.hp+'/'+e.maxHp:'');
+      const label=(e.webbed>0?'🕸 ':'')+(e.final?'灭霸 ':e.boss?'巨兽 ':e.air?'◇ ':'')+t.distance+'m'+(wide?'  '+e.hp+'/'+e.maxHp:'');
       const width=Math.max(42,Math.ceil(ctx.measureText(label).width)+12);
       const bx=clamp(x,width/2+4,w-width/2-4);
       let by=clamp(y-13,23,h-28);
@@ -144,6 +149,28 @@ function createTracker({T,canvas,hero,camera,enemies,damage,captain}) {
       ctx.fillStyle='#453a40';ctx.fillRect(bx-width/2+3,by+4,width-6,3);
       ctx.fillStyle=color;ctx.fillRect(bx-width/2+3,by+4,(width-6)*e.hp/e.maxHp,3);
       ctx.restore();
+    }
+    // 蜘蛛侠楼沿 Point Launch 极简瞄准定位点
+    const pl = spidey ? getPointLaunch?.() : null;
+    if (pl) {
+      point.copy(pl.point).project(camera);
+      if (Math.abs(point.z) < 1) {
+        const px = (1 + point.x) * w / 2, py = (1 - point.y) * h / 2;
+        if (px > 32 && px < w - 32 && py > 32 && py < h - 32) {
+          const locked = Math.hypot(px - w / 2, py - h / 2) < Math.min(w, h) * 0.2;
+          const r = locked ? 15 + 2 * Math.sin(time * 12) : 11;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.strokeStyle = locked ? '#ffffff' : 'rgba(255,255,255,0.68)';
+          ctx.lineWidth = locked ? 2.4 : 1.6;
+          ctx.beginPath(); ctx.arc(0, 0, r, 0, ta); ctx.stroke();
+          ctx.fillStyle = locked ? '#ff5c6d' : 'rgba(255,255,255,0.85)';
+          ctx.beginPath(); ctx.arc(0, 0, locked ? 4.2 : 2.8, 0, ta); ctx.fill();
+          ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+          ctx.fillStyle = '#fff'; ctx.fillText(locked ? 'F 弹射' : 'F', 0, r + 14);
+          ctx.restore();
+        }
+      }
     }
   }
   return {draw,cycle(){mode=(mode+1)%3;lastScan=-1},reset(){lastScan=-1}};

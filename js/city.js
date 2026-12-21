@@ -45,7 +45,7 @@ async function parkCars({T, place, reflection, addBlock, vehicles, texture}) {
     const model = cars[kind] || cars.find(Boolean);
     if (!model) return;
     const {geometry,material,size} = model;
-    const car = {x,z,car:true,hp:50,parts:[],walls:[],bounds:[]};
+    const car = {x,z,car:true,hp:100,parts:[],walls:[],bounds:[]};
     vehicles.push(car);
     const color = kind===1 ? [0x90989c,0x5c748b,0x47484a][Math.abs(Math.round(x+z))%3] : 0xffffff;
     place(material,x,size.y/2,z,1,1,1,color,geometry,(alongZ?0:Math.PI/2)+(flip?Math.PI:0),car);
@@ -86,15 +86,16 @@ function cityAtmosphere(T, sun) {
 // 用低分辨率镜像相机采样街景。地面隐藏时整个场景都在镜面上方。
 function streetReflections({T,renderer,scene,camera,ground,street,roadPhoto}) {
   const type=renderer.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType : T.UnsignedByteType;
-  const target=new T.WebGLRenderTarget(512,288,{type});
+  const target=new T.WebGLRenderTarget(384,216,{type});
   const mirror=camera.clone(), projection=new T.Matrix4();
   const look=new T.Vector3();
-  const enabled={value:0};
+  const enabled={value:0}, wetness={value:0};
   street.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{
-      asphaltPhoto:{value:roadPhoto},puddles:enabled, cityMirror:{value:target.texture}, mirrorVP:{value:projection}
+      asphaltPhoto:{value:roadPhoto},puddles:enabled, cityMirror:{value:target.texture}, mirrorVP:{value:projection},
+      wetness
     });
-    shader.fragmentShader='uniform sampler2D asphaltPhoto; uniform sampler2D cityMirror; uniform mat4 mirrorVP; uniform float puddles;\n'+
+    shader.fragmentShader='uniform sampler2D asphaltPhoto; uniform sampler2D cityMirror; uniform mat4 mirrorVP; uniform float puddles, wetness;\n'+
       shader.fragmentShader.replace('#include <map_fragment>',`
         #include <map_fragment>
         vec3 gravel=texture2D(asphaltPhoto,vCityWorld.xz/8.).rgb;
@@ -106,21 +107,23 @@ function streetReflections({T,renderer,scene,camera,ground,street,roadPhoto}) {
           vec2 uv=projected.xy/projected.w*.5+.5;
           vec2 w=vCityWorld.xz;
           float pools=sin(.43*w.x+.71*w.y)+sin(1.94*w.x-.72*w.y)+.54*sin(2.42*w.y+.19*w.x);
-          float mask=smoothstep(.48,1.8,pools-.9*roughnessFactor);
-          vec2 ripple=vec2(sin(21.*w.x+w.y),cos(16.*w.y))*.0018;
+          float mask=smoothstep(.48-wetness*.95,1.8-wetness*.8,pools-.9*roughnessFactor);
+          mask=max(mask,wetness*.34);
+          vec2 ripple=vec2(sin(21.*w.x+w.y),cos(16.*w.y))*(.0018+wetness*.0012);
           vec3 reflection=texture2D(cityMirror,clamp(uv+ripple,0.,1.)).rgb;
           float fr=1.-abs(normalize(cameraPosition-vCityWorld).y);
-          outgoingLight=mix(outgoingLight,reflection,mask*(.08+.43*fr*fr*fr));
+          outgoingLight=mix(outgoingLight,reflection,mask*(.08+wetness*.18+(.43+wetness*.25)*fr*fr*fr));
         }
         #include <opaque_fragment>
       `);
   };
   let frame=0;
-  return function update(active) {
-    const draw=active && camera.position.y<28 && camera.getWorldDirection(look).y<.55;
+  return function update(active, wetLevel=0) {
+    wetness.value=wetLevel;
+    const draw=active && camera.position.y<18 && camera.getWorldDirection(look).y<.5;
     enabled.value=draw?1:0;
     if(!draw) { frame=0; return; }
-    if(frame++%2) return;
+    if(frame++%4) return;
     mirror.projectionMatrix.copy(camera.projectionMatrix);
     mirror.position.copy(camera.position);
     mirror.position.y*=-1;
@@ -140,43 +143,89 @@ function streetReflections({T,renderer,scene,camera,ground,street,roadPhoto}) {
   };
 }
 
-// 高层窗户随观察位置反射环境。低层砖墙按实际米数平铺，玻璃区域保留独立粗糙度。
+// 高层窗户使用零几何开销的 3D 视差室内映射（Interior Mapping）+ 真实玻璃菲涅尔反射，彻底告别平贴图盒子！
+const cityWindowMood = { value: 0.55 };
 function finishCityWindows(T,material,style,brick) {
   const border=[[2,4],[8,9],[2,6],[7,10],[4,3],[2,2]][style];
   const cols=style===5?8:16, rows=style===5?8:10;
-  material.customProgramCacheKey=()=> 'facade-'+style;
+  material.customProgramCacheKey=()=> 'facade-im-'+style;
   material.onBeforeCompile=shader=>{
     shader.uniforms.masonry={value:brick};
     shader.uniforms.paneGrid={value:new T.Vector2(cols,rows)};
     shader.uniforms.frameSize={value:new T.Vector2(border[0]*cols/512,border[1]*rows/512)};
     shader.uniforms.isBrick={value:style===1||style===3?1:0};
+    shader.uniforms.winMood=cityWindowMood;
     shader.fragmentShader=`
       uniform sampler2D masonry;
       uniform vec2 paneGrid,frameSize;
-      uniform float isBrick;
+      uniform float isBrick,winMood;
+      float winHash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
     `+shader.fragmentShader
       .replace('#include <map_fragment>',`
         #include <map_fragment>
+        vec2 cellId=floor(vMapUv*paneGrid);
         vec2 windowUV=fract(vMapUv*paneGrid);
         vec2 inner=min(windowUV,1.-windowUV)-frameSize;
-        float pane=smoothstep(-.013,.009,min(inner.x,inner.y));
+        float pane=smoothstep(-.014,.010,min(inner.x,inner.y));
         vec2 facadeUV=vec2(vCityWorld.x+vCityWorld.z,vCityWorld.y);
         vec3 stone=texture2D(masonry,facadeUV/vec2(3.5,3.5)).rgb;
         float grit=dot(stone,vec3(.33));
-        vec3 wall=mix(diffuseColor.rgb*(.78+grit*1.5),
-            mix(stone,diffuseColor.rgb,.32),isBrick);
-        float runoff=.93+.07*sin(4.5*facadeUV.x+11.*grit);
-        float reveal=.54+.46*smoothstep(.0,.056,min(inner.x,inner.y));
-        float blinds=.95+.05*sin(windowUV.y*151.);
-        diffuseColor.rgb=mix(wall*runoff,diffuseColor.rgb*reveal*blinds,pane);
+        // 建筑立面质感：砖石粗糙纹理 + 纵向轻微雨渍 + 窗沿立体压边阴影
+        vec3 wall=mix(diffuseColor.rgb*(.72+grit*1.45),
+            mix(stone,diffuseColor.rgb,.28),isBrick);
+        float runoff=.90+.10*sin(4.2*facadeUV.x+11.*grit);
+        float sillShade=smoothstep(0.,.07,inner.y);
+        wall*=runoff*(.72+.28*sillShade);
+
+        // Interior Mapping：每扇窗户内部构建虚拟 3D 房间盒子
+        vec3 camToFrag=normalize(vCityWorld-cameraPosition);
+        vec3 rawFn=cross(dFdx(vCityWorld),dFdy(vCityWorld));
+        float fnLen=length(rawFn);
+        vec3 fn=fnLen>1e-6 ? rawFn/fnLen : vec3(0.,0.,1.);
+        if(dot(fn,camToFrag)>0.) fn=-fn;
+        vec3 fRight=normalize(abs(fn.y)<.5 ? vec3(-fn.z,0.,fn.x) : vec3(1.,0.,0.));
+        vec3 fUp=vec3(0.,1.,0.);
+        vec3 rLocal=vec3(dot(camToFrag,fRight),dot(camToFrag,fUp),max(.02,-dot(camToFrag,fn)));
+        vec2 rUv=(windowUV-frameSize)/max(vec2(.08),1.-2.*frameSize);
+        vec3 p0=vec3(clamp(rUv,0.,1.)-.5,0.);
+        float rx=abs(rLocal.x)<.001?.001:rLocal.x;
+        float ry=abs(rLocal.y)<.001?.001:rLocal.y;
+        float tx=((rLocal.x>0.?.5:-.5)-p0.x)/rx;
+        float ty=((rLocal.y>0.?.5:-.5)-p0.y)/ry;
+        float tz=.78/rLocal.z;
+        float tHit=max(0.,min(tz,min(tx,ty)));
+        vec3 hit=p0+rLocal*tHit;
+
+        float rnd=winHash(cellId+floor(vCityWorld.xz*.03));
+        float lit=step(.44-.30*winMood,rnd);
+        float warm=winHash(cellId*1.7+3.1);
+        vec3 roomTint=mix(vec3(.66,.82,1.0),vec3(1.0,.80,.52),warm);
+        float isCeil=step(.48,hit.y);
+        float isFloor=step(.48,-hit.y);
+        float isBack=step(.74,hit.z);
+        float depthFade=1.-clamp(hit.z*.78,0.,.66);
+        vec3 roomCol=mix(vec3(.03,.045,.075),roomTint*(.42+.88*winMood),lit);
+        // 天花板灯带 + 地板微暗 + 后墙纵深层次
+        if(isCeil>.5) roomCol*=mix(.55,1.55,smoothstep(.18,.04,abs(hit.x))*lit);
+        else if(isFloor>.5) roomCol*=.52;
+        else if(isBack>.5) roomCol*=.78*(.78+.22*step(.05,fract(hit.x*3.)));
+        roomCol*=depthFade;
+        // 顶部百叶窗条纹 + 窗框暗角
+        float blindsMask=step(1.-(.15+.45*fract(rnd*7.3)),rUv.y);
+        roomCol=mix(roomCol,vec3(.08,.095,.12)+roomTint*.14*lit*winMood,blindsMask*.62);
+        float frameAO=.56+.44*smoothstep(0.,.065,min(inner.x,inner.y));
+        float fresnel=pow(1.-max(0.,-dot(camToFrag,fn)),3.2);
+        vec3 glassCol=mix(roomCol*frameAO,diffuseColor.rgb*.52,fresnel*.58);
+
+        diffuseColor.rgb=mix(wall,glassCol,pane);
       `)
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
-        roughnessFactor=mix(.89,.145+.08*grit,pane);
+        roughnessFactor=mix(.91,.095+.06*grit,pane);
       `)
       .replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>
-        metalnessFactor=mix(.025,.39,pane);
+        metalnessFactor=mix(.02,.52,pane);
       `);
   };
 }

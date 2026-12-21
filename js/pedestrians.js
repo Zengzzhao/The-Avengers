@@ -6,7 +6,7 @@ function createPedestrians({T,scene,hero,buildings,glowMap}) {
   const hair=[0x39261d,0x181615,0x6a4530,0x999084];
   const pants=[0x2f3843,0x424142,0x272228,0x4a3e37];
   for(const [i,o] of buildings.entries()) {
-    const count=Math.abs(o.x)<=72 && Math.abs(o.z)<=72?5:2;
+    const count=Math.abs(o.x)<=72 && Math.abs(o.z)<=72?3:1;
     for(let n=0;n<count;n++) {
       const id=people.length, lane=15.56+(id%3)*.34;
       people.push({id,o,lane,p:new T.Vector3(),start:(i*31+n*25.4)%(8*lane),
@@ -20,7 +20,7 @@ function createPedestrians({T,scene,hero,buildings,glowMap}) {
     mesh.count=0;
     mesh.frustumCulled=false;
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-    mesh.castShadow=m===material;
+    mesh.castShadow=false;
     mesh.receiveShadow=m===material;
     scene.add(mesh);
     return mesh;
@@ -93,7 +93,10 @@ function createPedestrians({T,scene,hero,buildings,glowMap}) {
     if(alerts.length>=14)alerts.shift();
     alerts.push({p:p.clone(),r2:radius*radius});
   }
+  let frame=0;
   function update(dt) {
+    if(dt>0 && (frame++%2)) return;
+    const stepDt=dt*2;
     for(const m of meshes)m.count=0;
     for(const a of people){
       for(const event of alerts) {
@@ -104,14 +107,14 @@ function createPedestrians({T,scene,hero,buildings,glowMap}) {
         }
         a.panic=4+a.id%3;
       }
-      a.panic=Math.max(0,a.panic-dt);
-      const step=dt*a.speed*(a.panic>0?3.18:1);
+      a.panic=Math.max(0,a.panic-stepDt);
+      const step=stepDt*a.speed*(a.panic>0?3.18:1);
       a.path=(a.path+a.sign*step+8*a.lane)%(8*a.lane);
       a.phase+=step*(a.panic>0?3.1:4.7);
       locate(a);
     }
     alerts.length=0;
-    for(const a of people)if(a.p.distanceToSquared(hero.position)<95*95)pose(a);
+    for(const a of people)if(a.p.distanceToSquared(hero.position)<54*54)pose(a);
     for(const m of meshes) {
       m.instanceMatrix.needsUpdate=true;
       if(m.instanceColor)m.instanceColor.needsUpdate=true;
