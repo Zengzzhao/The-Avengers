@@ -1,5 +1,5 @@
 // 死亡后留在场景里的模型不再参与索敌。克隆共享几何体，重新部署时整批移除。
-function createWreckage({T,scene,hero,damage,audio,flash,spark,impact,curb,blocks,glowMap,crowd}) {
+function createWreckage({T,scene,hero,damage,audio,flash,spark,impact,curb,nearby,glowMap,crowd}) {
   const bodies=[],waves=[];
   const flames=Array.from({length:56},()=>{
     const flame=new T.Sprite(new T.SpriteMaterial({map:glowMap,blending:T.AdditiveBlending,depthWrite:false,
@@ -128,9 +128,9 @@ function createWreckage({T,scene,hero,damage,audio,flash,spark,impact,curb,block
       b.age+=dt;
       const oldX=p.x,oldZ=p.z;
       p.x+=dt*v.x;p.z+=dt*v.z;
-      let floor=curb(p),support=null;
-      for(const box of blocks) {
-        if(box.h<=floor || Math.abs(p.x-box.x)>box.w || Math.abs(p.z-box.z)>box.d)continue;
+      let floor=Math.max(curb(p),damage.structure.floor(p)),support=null;
+      for(const box of nearby(p)) {
+        if(box.owner.detailed || box.h<=floor || Math.abs(p.x-box.x)>box.w || Math.abs(p.z-box.z)>box.d)continue;
         if(p.y>=box.h-.01){
           floor=box.h;support=box;
         } else if(p.y>=box.bottom) {

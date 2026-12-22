@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
+  <link rel="icon" href="data:,">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>IRON MAN | 曼哈顿防御行动</title>
@@ -424,7 +425,7 @@
     <div id="boostFlash"></div>
     <div class="mission">
       <svg viewBox="0 0 48 44" id="missionIcon"><use href="#reactor"/></svg>
-      <div>曼哈顿防御行动<small>已击败 <b id="kills">0 / 21</b><span id="sceneBadge">落日黄昏</span><span id="overdriveBadge" hidden>钢铁蜘蛛</span></small></div>
+      <div>曼哈顿防御行动<small>已击败 <b id="kills">0 / 21</b><span id="sceneBadge">晴朗午后</span><span id="overdriveBadge" hidden>钢铁蜘蛛</span></small></div>
     </div>
     <div id="heading">
       <span><span data-key="boost"></span> <span id="boostHint">加速</span></span>
@@ -527,7 +528,8 @@
       </div>
       <div class="selector-row" role="group" aria-label="选择场景氛围">
         <span class="scene-label">纽约时段</span>
-        <button class="scene-tab" data-scene="sunset" aria-pressed="true">落日黄昏</button>
+        <button class="scene-tab" data-scene="day" aria-pressed="true">晴朗午后</button>
+        <button class="scene-tab" data-scene="sunset" aria-pressed="false">落日黄昏</button>
         <button class="scene-tab" data-scene="rain" aria-pressed="false">雨夜霓虹</button>
         <button class="scene-tab" data-scene="dawn" aria-pressed="false">黎明蓝调</button>
       </div>
@@ -578,29 +580,45 @@
   </dialog>
 
   <!-- 通过同源静态服务加载脚本和模型。 -->
+  <script>
+    let failedScript = '';
+    function recordScriptError(event) {
+      if (!failedScript && event.target instanceof HTMLScriptElement) {
+        failedScript = new URL(event.target.src).pathname.split('/').pop();
+      }
+    }
+    addEventListener('error', recordScriptError, true);
+  </script>
   <script src="./vendor/three.r170.min.js"></script>
   <script src="./js/audio.js"></script>
   <script src="./js/controls.js"></script>
   <script src="./js/armor.js"></script>
   <script src="./js/spiderman.js?v=8"></script>
-  <script src="./js/atmosphere.js"></script>
+  <script src="./js/atmosphere.js?v=2"></script>
   <script src="./js/tracking.js"></script>
-  <script src="./js/city.js"></script>
-  <script src="./js/architecture.js"></script>
-  <script src="./js/destruction.js"></script>
+  <script src="./js/sedan.js?v=2"></script>
+  <script src="./js/street-damage.js?v=2"></script>
+  <script src="./js/city.js?v=3"></script>
+  <script src="./js/architecture.js?v=3"></script>
+  <script src="./js/destruction.js?v=2"></script>
   <script src="./js/invaders.js"></script>
   <script src="./js/pedestrians.js"></script>
-  <script src="./js/combat.js"></script>
+  <script src="./js/combat.js?v=2"></script>
   <script src="./js/thanos.js"></script>
   <script src="./js/captain.js"></script>
   <script src="./js/finale.js"></script>
-  <script src="./js/wreckage.js"></script>
+  <script src="./js/wreckage.js?v=2"></script>
   <script>
   'use strict';
   const $ = id => document.getElementById(id);
-  const controls = createControls($);
+  removeEventListener('error', recordScriptError, true);
+  let bootStage = '加载游戏脚本';
 
   async function boot() {
+    if (location.protocol === 'file:') throw new Error('请通过本地 HTTP 服务器打开游戏，直接打开 HTML 会导致模块和模型加载受限。');
+    if (failedScript) throw new Error('无法加载 ' + failedScript + '，请检查项目文件和本地服务。');
+    if (typeof streetFronts !== 'function') throw new Error('architecture.js 缺少 streetFronts，请强制刷新以更新建筑脚本。');
+    const controls = createControls($);
     const T = window.THREE;
     const audio = createCombatAudio();
     $('sound').onclick=()=>{
@@ -611,7 +629,9 @@
     };
     const scene = new T.Scene();
     const camera = new T.PerspectiveCamera(58, innerWidth / innerHeight, .09, 1550);
+    bootStage = '初始化 WebGL 2';
     const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    bootStage = '创建城市场景';
     const canvas = renderer.domElement;
     document.body.prepend(canvas);
     renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -738,7 +758,7 @@
     const sunDir = vec(.063, .12, -1).normalize();
     const sun = new T.DirectionalLight(0xffdfb9, 3.8);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.bias = -.00022;
     sun.shadow.normalBias = .024;
     scene.add(sun, sun.target);
@@ -801,7 +821,7 @@
     }
 
     // 相同材质的静态街景合批，不为每条标线、窗框或灯杆单独绘制。
-    const batches = new Map(), buildings=[], vehicles=[];
+    const batches = new Map(), buildings=[], vehicles=[], hydrants=[];
     let owner=null;
     const placement = new T.Object3D(), tint = new T.Color();
     function place(m, x, y, z, w, h, d, color = 0xffffff, geometry = cube, angle = 0, object = owner) {
@@ -849,7 +869,7 @@
         for (const entry of entries) {
           const a=entry[0].elements;
           const largest=max(abs(a[0]),abs(a[5]),abs(a[10]),abs(a[2]),abs(a[8]));
-          const detail=(a[13]<8 && m!==sidewalk) || largest<9;
+          const detail=entry.cap===undefined && ((a[13]<8 && m!==sidewalk) || largest<9);
           (detail?nearby:permanent).push(entry);
         }
         for (const data of [permanent,nearby]) {
@@ -950,7 +970,7 @@
     ground.castShadow = false;
     const reflectStreet=streetReflections({T,renderer,scene,camera,ground,street,roadPhoto});
 
-    const sidewalk = standard(0xafa99e,.03,.91,{map:paving,bumpMap:paving,bumpScale:.045});
+    const sidewalk = standard(0xf1f2ef,.03,.83,{map:paving,bumpMap:paving,bumpScale:.045});
     sidewalk.userData.casts = false;
     const trim = new T.MeshLambertMaterial({ color: 0xffffff });
     const lit = unlit(0xffffff);
@@ -1007,24 +1027,21 @@
     }
     const bulb = new T.CircleGeometry(1,12);
     const foliage=streetFoliage(T,texture);
-    const stairs=fireEscapeGeometry(T);
+    // 层高以楼板顶面为基准。街铺单独一层，标准层与退台共用尺寸。
+    const shopHeight=5, floorHeight=4;
+    const stairs=fireEscapeGeometry(T,floorHeight);
     function tree(x,z) {
-      const height=2.7+random()*1.3;
-      place(trim,x,height*.5,z,.13,height,.13,0x563932,pole);
+      const size=.8+random()*.31, angle=x*4.23+z*.76;
+      const tree=foliage.variants[Math.abs(x*7+z*11)%4];
       place(trim,x,.22,z,1.42,.12,1.42,0x3f4142);
       place(trim,x,.29,z,1.23,.035,1.23,0x392c28);
-      const colors=[0x596451,0x747955,0x8d956b,0xa5a579,0xc6c497,0xd9dbae];
-      for (let i=0;i<12;i++) {
-        const a = i*2.398+x-z, u=i/12;
-        const r = sqrt(1-u)*1.1, size=.87+.21*sin(i*31+x);
-        place(foliage.mat,x+r*cos(a),height-.35+u*2.43,z+r*sin(a),size,1.26*size,size,
-          colors[Math.floor(i/2)],foliage.geo,a);
-      }
+      place(foliage.wood,x,.25,z,size,size,size,0xffffff,tree.trunk,angle);
+      place(foliage.mat,x,.25,z,size,size,size,size>.98?0xcdd79c:0xeafece,tree.leaves,angle);
     }
-
 
     // 外墙按实际楼层重复窗格。自发光贴图只点亮室内和招牌。
     function facade(style) {
+      let windowInset;
       const lights = document.createElement('canvas');
       lights.width = lights.height = 1024;
       const light = lights.getContext('2d');
@@ -1043,6 +1060,7 @@
         ][style];
         const cols = style===5 ? 8 : 16, rows = style===5 ? 8 : 10;
         const cw = 512 / cols, ch = 512 / rows;
+        windowInset = my / ch;
         ctx.fillStyle = wall;
         ctx.fillRect(0,0,512,512);
         for (let y=0; y<rows; y++) for (let x=0; x<cols; x++) {
@@ -1145,11 +1163,11 @@
       emissiveMap.anisotropy = map.anisotropy;
       return {
         material: new T.MeshStandardMaterial({
-          envMap:reflection,envMapIntensity:(style===0||style===2) ? .94 : .57,
+          envMap:reflection,envMapIntensity:(style===0||style===2) ? 1.27 : .98,
           metalness:(style===0||style===2) ? .47 : .08,roughness:(style===0||style===2) ? .27 : .67,
           map, emissiveMap, emissive: 0xffffff, emissiveIntensity: .46, vertexColors: true
         }),
-        positions: [], uvs: [], colors: [], indices: []
+        windowInset, positions: [], uvs: [], colors: [], indices: []
       };
     }
 
@@ -1189,77 +1207,92 @@
     function rooftop(x,z,y,w,d) {
       const k=abs(Math.round(x*3.03+z*4.88));
       const hw=w/2, hd=d/2;
-      // 3D 女儿墙围栏 + 压顶石条，彻底告别平顶盒子感
-      const pH=1.05+(k%2)*.35, pT=.52;
-      place(trim,x,y+pH/2,z-hd+pT/2,w,pH,pT,0x737982);
-      place(trim,x,y+pH/2,z+hd-pT/2,w,pH,pT,0x737982);
-      place(trim,x-hw+pT/2,y+pH/2,z,pT,pH,d-pT*2,0x6c727a);
-      place(trim,x+hw-pT/2,y+pH/2,z,pT,pH,d-pT*2,0x6c727a);
-      // 压顶石边缘高亮
-      place(trim,x,y+pH+.11,z-hd+pT/2,w+.22,.22,pT+.18,0xaeb4bc);
-      place(trim,x,y+pH+.11,z+hd-pT/2,w+.22,.22,pT+.18,0xaeb4bc);
-      place(trim,x-hw+pT/2,y+pH+.11,z,pT+.18,.22,d+.22,0xa6acb4);
-      place(trim,x+hw-pT/2,y+pH+.11,z,pT+.18,.22,d+.22,0xa6acb4);
-
-      const a=x+(k%3-1)*w*.21, b=z+(k%2-.5)*d*.33;
-      const height=1.8+k%3*.8;
-      place(trim,a,y+height*.5,b,6.9,height,5.3,0x495969);
-      place(trim,a,y+height,b,7.44,.28,5.81,0x929999);
-      // 屋顶楼梯间门檐 / 天窗玻璃箱
-      place(trim,a+3.62,y+1.15,b,.26,2.1,1.35,0x2b3440);
-      if (k%3===1 && w>18 && d>18) {
-        const sx=x-w*.22, sz=z+(k%2?1:-1)*d*.12;
-        place(trim,sx,y+.48,sz,4.4,.96,3.2,0x3a4854);
-        place(trim,sx,y+1.0,sz,4.0,.14,2.8,0x7da2b8);
+      // Jointed parapets, access hut and equipment share their visual transforms
+      // with the intact broad phase and the destructible roof assembly.
+      const pH=1.05+(k%2)*.25, pT=.46;
+      for(const side of sides) for(let i=-1;i<=1;i++){
+        const px=x+i*w/3, pz=z+i*(d-2*pT)/3;
+        const ax=x+side*(hw-pT/2), az=z+side*(hd-pT/2);
+        fixture('roof',px,y,az,w/3,pH+.18,pT+.1,
+          place(trim,px,y+pH/2,az,w/3,pH,pT,0x737982),
+          place(trim,px,y+pH+.09,az,w/3,.18,pT+.1,0xaeb4bc));
+        fixture('roof',ax,y,pz,pT+.1,pH+.18,(d-2*pT)/3,
+          place(trim,ax,y+pH/2,pz,pT,pH,(d-2*pT)/3,0x6c727a),
+          place(trim,ax,y+pH+.09,pz,pT+.1,.18,(d-2*pT)/3,0xa6acb4));
       }
-      // 经典纽约木质水塔（高脚钢架 + 锥顶）
-      if (k%3===0 && w>16 && d>16) {
-        const tx=x+(k%2?1:-1)*w*.26, tz=z-(k%2?1:-1)*d*.24;
-        for (const [lx,lz] of [[-1.05,-1.05],[1.05,-1.05],[-1.05,1.05],[1.05,1.05]]) {
-          place(trim,tx+lx,y+2.2,tz+lz,.18,4.4,.18,0x2e343c,pole);
-        }
-        place(trim,tx,y+3.3,tz,2.3,.16,2.3,0x3c434d);
-        place(trim,tx,y+5.4,tz,1.55,3.2,1.55,0x6e4e3a,pole);
-        place(trim,tx,y+7.6,tz,1.72,1.35,1.72,0x363e47,roofTank);
+      const a=x+(k%3-1)*w*.18,b=z+(k%2-.5)*d*.33;
+      const height=2.12+(k%3)*.12;
+      fixture('roof',a,y,b,7.44,height+.14,5.81,
+        place(trim,a,y+height*.5,b,6.9,height,5.3,0x71818a),
+        place(trim,a,y+height,b,7.44,.28,5.81,0xb8b5a9),
+        place(trim,a+3.52,y+1.02,b,.16,2.04,1.35,0x35404a),
+        place(vents,a,y+1.32,b+2.67,2.75,.72,.09));
+      if (k%3===1 && w>21 && d>18) {
+        const sx=x-w*.27, sz=z+(k%2?1:-1)*d*.12;
+        fixture('roof',sx,y,sz,4.4,1.07,3.2,
+          place(trim,sx,y+.48,sz,4.4,.96,3.2,0x3a4854),
+          place(trim,sx,y+1.0,sz,4.0,.14,2.8,0x7da2b8));
       }
-      for (let i=0; i<1+k%3; i++) {
-        const vx=x-w*.25+i*2.7,vz=z+(k%2===1?-.24:.24)*d;
-        place(vents,vx,y+.83,vz,2.36,1.2,2.54);
-        place(trim,vx,y+1.51,vz,2.4,.16,2.57,0x6f8186);
-        place(trim,vx,y+1.63,vz,.83,.12,.83,0x293743,pole);
-        place(trim,vx,y+1.71,vz,.17,.08,.17,0x98a0a8,pole);
+      const farSide=k%2?-1:1;
+      if (k%3===0 && w>20 && d>16) {
+        const tx=x+w*.26, tz=z+farSide*d*.24;
+        for (const lx of [-1.05,1.05]) for(const lz of [-1.05,1.05])
+          fixture('roof',tx+lx,y,tz+lz,.17,3.3,.17,
+            place(trim,tx+lx,y+1.65,tz+lz,.085,3.3,.085,0x2e343c,pole));
+        fixture('roof',tx,y+3.25,tz,3.1,4.51,3.1,
+          place(trim,tx,y+3.33,tz,2.3,.16,2.3,0x3c434d),
+          place(trim,tx,y+5.01,tz,1.55,3.2,1.55,0x6e4e3a,pole),
+          place(trim,tx,y+7.09,tz,1.72,1.35,1.72,0x363e47,roofTank));
       }
-      if (k%4===0) {
-        place(trim,a-2,y+height+5,b,.1,10,.1,0x42485a);
-        place(trim,a-2,y+height+7.5,b,2.8,.07,.07,0x42485a);
-        place(trim,a-2,y+height+8.8,b,1.7,.06,.06,0x4f566a);
-        place(lit,a-2,y+height+10,b,.26,.34,.26,0xff5441);
+      for (let i=0;i<1+k%3 && i*2.7<w*.58;i++) {
+        const vx=x-w*.25+i*2.7,vz=z+farSide*d*.24;
+        fixture('roof',vx,y,vz,2.4,1.47,2.57,
+          place(vents,vx,y+.6,vz,2.36,1.2,2.54),
+          place(trim,vx,y+1.28,vz,2.4,.16,2.57,0x6f8186),
+          place(trim,vx,y+1.41,vz,.83,.1,.83,0x293743,pole),
+          place(trim,vx,y+1.47,vz,.17,.04,.17,0x98a0a8,pole));
       }
     }
     const walls = [0,1,2,3,4,5].map(facade);
     walls.forEach((wall,i)=>finishCityWindows(T,wall.material,i,masonry));
     function tower(x, z, width, depth, bottom, height, style, color=0xffffff) {
       const { positions, uvs, colors, indices } = walls[style];
-      if (owner) owner.walls.push({wall:walls[style],start:positions.length/3,end:positions.length/3+16,
-        width,depth,bottom,height,color});
+      // Each bay keeps the original continuous UVs, gradient, shader and trim.
+      // Damage can remove one strip from the existing batch without a full facade swap.
+      const floors=style===5 ? 1 : Math.max(1,Math.round(height/floorHeight));
+      const rows=owner?floors:1, bays=owner?3:1;
+      const start=positions.length/3;
+      if(owner)owner.walls.push({wall:walls[style],start,end:start+rows*bays*16,
+        width,depth,bottom,height,color,style,floors});
       const w = width/2, d = depth/2, y = bottom + height;
       const corners = [[x-w,z+d],[x+w,z+d],[x+w,z-d],[x-w,z-d]];
+      tint.set(color);
+      const brightness=(style===0||style===2)?.77:.96;
       for (let i=0; i<4; i++) {
         const [a,b] = corners[i], [c,f] = corners[(i+1)%4];
-        const base = positions.length / 3;
-        positions.push(a,bottom,b, c,bottom,f, c,y,f, a,y,b);
         const u = Math.round((i%2 ? depth : width)/2) / (style===5 ? 8 : 16);
-        const v = Math.max(1,Math.round(height/3.4)) / (style===5 ? 8 : 10);
-        uvs.push(0,0, u,0, u,v, 0,v);
-        tint.set(color);
-        const isGlass=style===0||style===2;
-        for (let j=0; j<4; j++) {
-          const bright=(j>=2 ? .88 : .47)*(isGlass?.77:.96);
-          colors.push(tint.r*bright,tint.g*bright,tint.b*(bright+.055));
+        const v = floors / (style===5 ? 8 : 10);
+        for(let row=0;row<rows;row++)for(let bay=0;bay<bays;bay++){
+          const base=positions.length/3;
+          for(let j=0;j<4;j++){
+            const tx=(bay+(j===1||j===2?1:0))/bays, ty=(row+(j>=2?1:0))/rows;
+            positions.push(a+(c-a)*tx,bottom+height*ty,b+(f-b)*tx);
+            uvs.push(u*tx,v*ty);
+            const bright=(.47+.41*ty)*brightness;
+            colors.push(tint.r*bright,tint.g*bright,tint.b*(bright+.055));
+          }
+          indices.push(base,base+1,base+2,base,base+2,base+3);
         }
-        indices.push(base,base+1,base+2,base,base+2,base+3);
       }
-      place(roofFinish,x,y,z,width+.4,.54,depth+.4);
+      if(owner){
+        // Split the roof cap along the slab joints so a roof impact opens the correct bay.
+        for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+          const dx=(width+.4)/3,dz=(depth+.4)/3;
+          if(i===1&&j===1&&bottom===0&&height<10)continue;
+          place(roofFinish,x+(i-1)*dx,y-.135,z+(j-1)*dz,dx,.29,dz).cap=i*3+j;
+        }
+      }else place(roofFinish,x,y,z,width+.4,.54,depth+.4);
+      return height/floors;
     }
 
     function finishFacades() {
@@ -1270,8 +1303,10 @@
         g.setAttribute('uv',new T.Float32BufferAttribute(wall.uvs,2));
         g.setIndex(wall.indices);
         g.computeVertexNormals();
+        wall.attributes=g.attributes;
         wall.position=g.attributes.position;
         wall.base=wall.position.array.slice();
+        wall.position.setUsage(T.DynamicDrawUsage);
 
         wall.material.shadowSide = T.DoubleSide;
         mesh(sceneRoot, g, wall.material);
@@ -1279,65 +1314,108 @@
       }
     }
 
-    const blocks = [];
-    function addBlock(object,w,d,h,dx=0,dz=0,bottom=0) {
+    const blocks = [], cells=new Map(), emptyCell=[];
+    const cellKey=(i,j)=>i*1024+j;
+    function nearby(p){
+      return cells.get(cellKey(Math.floor(p.x/24),Math.floor(p.z/24)))||emptyCell;
+    }
+    // The same grid serves projectile segments, area damage and walking.
+    // Reuse one scratch array and deduplicate objects spanning cell boundaries.
+    const candidates=[];
+    let queryNumber=0;
+    function inArea(p,dx,dz,r=0){
+      const x0=Math.floor((p.x+min(0,dx)-r)/24), x1=Math.floor((p.x+max(0,dx)+r)/24);
+      const z0=Math.floor((p.z+min(0,dz)-r)/24), z1=Math.floor((p.z+max(0,dz)+r)/24);
+      if(x0===x1&&z0===z1)return cells.get(cellKey(x0,z0))||emptyCell;
+      candidates.length=0;
+      queryNumber++;
+      for(let i=max(-14,x0);i<=min(14,x1);i++)for(let j=max(-14,z0);j<=min(14,z1);j++){
+        const data=cells.get(cellKey(i,j));
+        if(!data)continue;
+        for(const b of data)if(b.query!==queryNumber){
+          b.query=queryNumber;
+          candidates.push(b);
+        }
+      }
+      return candidates;
+    }
+    function fixture(type,x,y,z,w,h,d,...entries){
+      const b=addBlock(owner,w/2,d/2,y+h,x-owner.x,z-owner.z,y,true);
+      b.fixture=type;
+      b.entries=entries;
+      for(const entry of entries)entry.fixture=true;
+    }
+    function addBlock(object,w,d,h,dx=0,dz=0,bottom=0,isFixture=false) {
       const x=object.x+dx,z=object.z+dz;
       const box=new T.Box3(vec(x-w,bottom,z-d),vec(x+w,h,z+d));
       const b={x,z,w,d,h,bottom,height:h,owner:object,box};
       object.bounds.push(b);
-      blocks.push(b);
+      if(!isFixture)blocks.push(b);
+      // Pad by the maximum player radius, so point queries only visit one cell.
+      for(let i=Math.floor((x-w-2)/24);i<=Math.floor((x+w+2)/24);i++)
+        for(let j=Math.floor((z-d-2)/24);j<=Math.floor((z+d+2)/24);j++){
+          const key=cellKey(i,j);
+          if(!cells.has(key))cells.set(key,[]);
+          cells.get(key).push(b);
+        }
+      return b;
     }
-    const district=createDistrict({T,place,tower,addBlock,trim,lit,pole,plane:signPlane,texture,reflection});
+    const district=createDistrict({T,place,tower,addBlock,fixture,trim,lit,pole,plane:signPlane,texture,reflection});
+    const frontage=streetFronts({T,place,fixture,texture,plane:signPlane,lit,trim,reflection,shopHeight});
     const roofTank = new T.ConeGeometry(1,1,10);
-    function building(x,z,style,height) {
+    function building(x,z,style,floors) {
       if(x===24 && z===-72) return district.headquarters(owner);
       if(x===-24 && z===-24) return district.terminal(owner);
       const width = 24 + Math.floor(random()*4)*2, depth = 26 + Math.floor(random()*3)*2;
       const w = width/2, d = depth/2;
       const close = abs(x)<132 && abs(z)<132;
       const tone = [0xe6e6db,0xe6d7bd,0xc5c5bf,0xe5c5a5,0xd6cfc1][style];
-      tower(x,z,width,depth,0,4.2,5);
-      tower(x,z,width,depth,4.2,height-4.2,style,tone);
-      place(trim,x,4.36,z,width+.72,.5,depth+.72,0x364358);
+      const upperHeight=floors*floorHeight, height=shopHeight+upperHeight;
+      tower(x,z,width,depth,0,shopHeight,5);
+      tower(x,z,width,depth,shopHeight,upperHeight,style,tone);
+      for(const side of [-1,1]){
+        place(trim,x,shopHeight+.16,z+side*depth/2,width+.72,.35,.72,0x9c8c7b);
+        place(trim,x+side*width/2,shopHeight+.16,z,.72,.35,depth,0x9c8c7b);
+      }
       let roofY = height;
-      if (style===1 || style===4) {
+      addBlock(owner,w,d,height);
+      if ((style===1 || style===4) && floors>=7) {
         for (let i=0; i<2; i++) {
-          const next = 3.4*(i===0?3:2);
-          tower(x,z,width-5-i*5,depth-5-i*5,roofY,next,style,tone);
+          const next = floorHeight*(i===0?3:2), inset=2.5*(i+1);
+          tower(x,z,width-2*inset,depth-2*inset,roofY,next,style,tone);
           roofY += next;
+          addBlock(owner,w-inset,d-inset,roofY);
         }
       }
-      // 保留楼顶实际轮廓，飞行时可以掠过楼体和退台。
-      addBlock(owner,w,d,height+.3);
-      if (roofY>height) {
-        addBlock(owner,w-2.5,d-2.5,height+10.5);
-        addBlock(owner,w-5,d-5,roofY+.3);
-      }
       const step=roofY>height ? 10 : 0;
-      if(style===4 && height>=42) {
-        district.crown(x,z,roofY,width-step,depth-step);
-        addBlock(owner,(width-step)*.41,(depth-step)*.41,roofY+15.25);
-        roofY+=15.25;
-      }
       rooftop(x,z,roofY,width-step,depth-step);
-      if (random()<.48) {
-        const a = 4+random()*11;
-        place(trim,x+3,roofY+a/2,z-3,.095,a,.095,0x42485a,pole);
-        place(lit,x+3,roofY+a,z-3,.26,.42,.26,0xff4f3c);
-      } else if (style===3) {
-        place(trim,x+7,roofY+3.4,z-6,2.25,5.8,2.25,0x745447,pole);
-        place(trim,x+7,roofY+7,z-6,2.55,1.7,2.55,0x353e48,roofTank);
-      }
+      frontage(x,z,width,depth,style);
       if (!close) return;
       const streetSide=x<0?1:-1;
+      if(style===1||style===3||style===4){
+        const stone=style===3?0xead8bd:0xebe2c9;
+        for(const side of sides)for(const axis of [0,1]){
+          const span=axis?depth:width, n=Math.round(span/2);
+          const inset=floorHeight*walls[style].windowInset;
+          for(let f=0;f<min(6,floors);f++)for(let i=0;i<n;i++){
+            const base=shopHeight+f*floorHeight, y=base+inset;
+            const off=span*((i+.5)/n-.5), px=axis?x+w*side:x+off,pz=axis?z+off:z+d*side;
+            const angle=axis?PI/2:0;
+            place(trim,px,y,pz,1.55,.15,.49,stone,cube,angle);
+            place(trim,px,base+floorHeight-inset,pz,1.54,.17,.31,stone,cube,angle);
+            if((i*13+Math.round(y)*7+owner.id)%11===0)
+              place(vents,px+(axis?.31*side:0),y+.31,pz+(axis?0:.31*side),.81,.48,.57,0xe3e3dd,cube,angle);
+          }
+        }
+      }
       if(style===1 || style===3 || style===4) {
         for(const side of sides) {
-          for(let j=-2;j<=2;j++) {
-            const width=style===4 ? .31 : .64;
-            place(trim,x+w*side,(height+4)/2,z+j*d*.46,.41,height-4,width,0x99846d);
-            place(trim,x+j*w*.46,(height+4)/2,z+d*side,width,height-4,.41,0xa09079);
+          for(const j of [-2,2]) {
+            const width=style===4 ? .31 : .41;
+            place(trim,x+w*side,shopHeight+upperHeight/2,z+j*d*.46,.41,upperHeight,width,0x99846d);
+            place(trim,x+j*w*.46,shopHeight+upperHeight/2,z+d*side,width,upperHeight,.41,0xa09079);
           }
-          for(const y of [5.1,height-1.4,height-.36]) {
+          for(const y of [shopHeight+.24,height-.4,height-.09]) {
             place(trim,x,y,z+side*d,2*w+.68,.43,.96,0xb7a58e);
             place(trim,x+side*w,y,z,.96,.43,2*d+.68,0xb7a58e);
           }
@@ -1345,46 +1423,48 @@
       }
       if(style===1||style===3) {
         const bx=x+streetSide*(w+.61), bz=z-d*.26;
-        for(let level=5;level+3.4<min(height,36);level+=3.4) {
-          place(trim,bx,level,bz,1,1,1,0x322f2c,stairs,streetSide>0?0:PI);
+        const limit=min(height,36);
+        for(let level=shopHeight+.8;level<limit;level+=floorHeight) {
+          const geometry=level+floorHeight<limit?stairs.flight:stairs.landing;
+          fixture('ledge',bx,level-.048,bz,1.17,.096,4.8,
+            place(trim,bx,level,bz,1,1,1,0x322f2c,geometry,streetSide>0?0:PI));
         }
       }
       for(const side of sides) {
         // 立面的层间线脚、窗间竖梃与分段雨棚。
-        for(let level=7.6;level<height;level+=style===2?3.4:6.8) {
+        for(let level=shopHeight+floorHeight;level<height;level+=style===2?floorHeight:2*floorHeight) {
           place(trim,x,level,z+side*d,width+.18,.14,.31,0x776f66);
           place(trim,x+side*w,level,z,.31,.14,depth+.18,0x776f66);
         }
         if(style===2||style===0) {
           for(let k=1;k<Math.round(depth/2);k++) {
-            place(trim,x+w*side,height/2+2.1,z-d+depth*k/Math.round(depth/2),
-              .22,height-4.2,.082,0x555859);
+            place(trim,x+w*side,shopHeight+upperHeight/2,z-d+depth*k/Math.round(depth/2),
+              .22,upperHeight,.082,0x555859);
           }
         }
       }
       if ((style===1 || style===3) && (x<0||z>0) && (abs(z)===24 || abs(x)>24)) {
         const side=x<0?1:-1;
         const sx=x+(w+1.08)*side, sz=z+d-6.6;
-        place(trim,sx,9.3,sz,1.84,8.74,.48,0x48202a);
+        const signH=min(8.74,upperHeight-1), signY=shopHeight+.5+signH/2;
+        place(trim,sx,signY,sz,1.84,signH,.48,0x48202a);
         const board=style===3 ? sign('CAFE','#15565d',true) : sign('HOTEL','#8b2321',true);
         for (const dir of sides) {
-          place(board,sx,9.3,sz+dir*.247,1.71,8.63,1,0xffffff,signPlane,dir===1?0:PI);
-          place(trim,sx,9.3+3.1*dir,sz,2.35,.18,.23,metalColor);
+          place(board,sx,signY,sz+dir*.247,1.71,signH-.11,1,0xffffff,signPlane,dir===1?0:PI);
+          place(trim,sx,signY+signH*.35*dir,sz,2.35,.18,.23,metalColor);
         }
       }
+      const postHeight=shopHeight-.29-.16, postY=.16+postHeight/2;
       for (const s of sides) {
         for (let i=-8; i<=8; i+=4) {
-          place(trim,x+i,2.1,z+s*d,.42,4.1,.42,0x59626d);
-          place(trim,x+s*w,2.1,z+i,.42,4.1,.42,0x59626d);
+          if(i!==0)fixture('steel',x+i,.16,z+s*d,.42,postHeight,.42,
+            place(trim,x+i,postY,z+s*d,.42,postHeight,.42,0x49545e));
+          fixture('steel',x+s*w,.16,z+i,.42,postHeight,.42,
+            place(trim,x+s*w,postY,z+i,.42,postHeight,.42,0x49545e));
         }
-        const awning = [0x354340,0x55332c,0x292f34,0x533933,0x424a42][style];
-        place(trim,x,3.44,z+s*(d+.52),width-1,.23,1.2,awning);
-        place(trim,x+s*(w+.52),3.44,z,1.2,.23,depth-1,awning);
-        place(lit,x,3.29,z+s*(d+.89),width-1.36,.045,.1,0xffd8a1);
-        place(lit,x+s*(w+.89),3.29,z,.1,.045,depth-1.36,0xffd8a1);
         for (let i=-1;i<=1;i++) {
-          place(trim,x+w*s,(height+4.5)/2,z+i*(d-.26),.38,height-4.5,.65,0x75818c);
-          place(trim,x+i*(w-.26),(height+4.5)/2,z+s*d,.65,height-4.5,.38,0x75818c);
+          place(trim,x+w*s,shopHeight+upperHeight/2,z+i*(d-.26),.38,upperHeight,.65,0x75818c);
+          place(trim,x+i*(w-.26),shopHeight+upperHeight/2,z+s*d,.65,upperHeight,.38,0x75818c);
         }
       }
     }
@@ -1394,12 +1474,14 @@
       place(sidewalk,x,.08,z,34,.16,34);
       const near = abs(x)===24 && abs(z)===24;
       const style = near ? (x<0 ? 1 : z<0 ? 3 : 2) : Math.floor(random()*5);
-      let h = near ? (x<0 ? 24.6 : 38.2) : 21+Math.floor(random()*23)*3.4;
-      if (abs(x)<=72 && z>=-120 && z<=72 && !near) h = min(h,55);
-      owner={x,z,hp:360,parts:[],walls:[],bounds:[]};
+      const roll=random();
+      const floors=near ? (x<0?3:z<0?3:5) :
+        roll<.55?1+Math.floor(roll*6):roll<.9?4+Math.floor((roll-.55)*12):9+Math.floor((roll-.9)*39);
+      owner={id:buildings.length,x,z,style,parts:[],walls:[],bounds:[]};
       buildings.push(owner);
-      building(x,z,style,h);
-      owner.height=max(...owner.bounds.map(b=>b.h));
+      building(x,z,style,floors);
+      owner.tone=owner.walls.at(-1).color;
+      owner.height=max(...owner.bounds.filter(b=>!b.fixture).map(b=>b.h));
       owner=null;
       if (abs(x)>180 || abs(z)>180) continue;
       for (const s of sides) {
@@ -1416,7 +1498,7 @@
       const x = sin(a)*r, z = cos(a)*r;
       if (abs(x)<297 && abs(z)<297) continue;
       if (z<0 && abs(x)<40) continue;
-      const w=18+random()*20,d=18+random()*23,h=35+random()*143,style=Math.floor(random()*5);
+      const w=18+random()*20,d=18+random()*23,h=12+random()**2*63,style=Math.floor(random()*5);
       tower(x,z,w,d,0,h,style,0xbcb5a9);
       if(i%3!==1) {
         tower(x,z,w*.83,d*.83,h,12,style,0xc8c1b8);
@@ -1436,18 +1518,20 @@
       }
       place(trim,x,y+9,z,2.5,18,2.5,0xa1a1a3,pole);
       place(trim,x,y+23,z,.6,28,.6,0x514751,pole);
-      place(lit,x,y+37,z,.87,1.6,.87,0xff5337);
     }
     for (let i=-18;i<=18;i++) {
       const x=i*31;
-      tower(x,-620+38*sin(i),33,31,0,72+23*(1+sin(9.97*i)),2,0xa0adba);
+      tower(x,-620+38*sin(i),33,31,0,45+17*(1+sin(9.97*i)),2,0xa0adba);
     }
     landmark(-24,-365,55);
     landmark(235,357,63);
+    bootStage = '创建车辆';
     await parkCars({T,place,reflection,addBlock,vehicles,texture});
+    bootStage = '创建街区和角色';
+    installHydrants({T,place,addBlock,reflection,hydrants,vehicles});
     finishFacades();
     buildBatches();
-    // 创建三套可切换电影级场景氛围（落日黄昏 / 雨夜霓虹 / 黎明蓝调）与轻量化 Bloom
+    // 创建可切换场景氛围（晴朗午后 / 落日黄昏 / 雨夜霓虹 / 黎明蓝调）与轻量化 Bloom
     atmosphere = createAtmosphere({
       T, renderer, scene, sceneRoot, camera, sun, fill, hemi,
       street, blocks, texture, glowMap, cloudNoise: cloudNoiseTex
@@ -2361,6 +2445,7 @@
         suit?.pose(false);
       }
     }
+    const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
     let lastRenderNow = performance.now(), shadowTick = 0;
     function render() {
       const now = performance.now();
@@ -2369,14 +2454,16 @@
       atmosphere?.update(rDt, time || now * 0.001, high, menu);
       updateLight();
       updateDetail();
-      if (high && (menu || (shadowTick++ % 2 === 0))) renderer.shadowMap.needsUpdate = true;
+      const collapsing=structure.queue.length>0||structure.dynamic.size>90;
+      if(high&&(menu||shadowTick++%(collapsing?3:2)===0))renderer.shadowMap.needsUpdate=true;
       if (!menu) {
         updateContacts();
         tracker.draw(time, yaw);
       }
-      reflectStreet(high && !menu, atmosphere?.isRain() ? 1 : 0);
-      if (atmosphere) atmosphere.renderFrame(high);
+      reflectStreet(high && !menu, atmosphere?.isRain() ? 1 : 0,collapsing);
+      if (atmosphere) atmosphere.renderFrame(high,structure.fx.heat,!reducedMotion.matches && !menu);
       else renderer.render(scene, camera);
+      stats();
       redraw = false;
     }
 
@@ -2410,11 +2497,39 @@
     let activePointLaunch=null;
     const models=buildInvaders({T,paint,panels,group,shell,plate,oval,strut,glow,mirror,bake,purple,unlit});
     const crowd=createPedestrians({T,scene,hero,buildings,glowMap});
-    const damage=createDamageSystem({
+    bootStage = '加载建筑物理模块';
+    const {createStructure}=await import('./js/structure/system.js?v=3')
+    const {monitor}=await import('./js/structure/debug.js')
+    const structure=await createStructure({scene,camera,hero,owners:buildings,ground:0,swap(o,detailed){
+      o.detailed=detailed;
+      if(detailed)return;
+      for(const {wall,start,end} of o.walls){
+        wall.position.array.set(wall.base.subarray(start*3,end*3),start*3);
+        wall.position.addUpdateRange(start*3,(end-start)*3);
+        wall.position.needsUpdate=true;
+      }
+      for(const entry of o.parts){
+        entry[0].copy(entry[2]);entry.removed=false;
+        if(entry.slot>=0){
+          entry.batch.setMatrixAt(entry.slot,entry[2]);
+          entry.batch.instanceMatrix.needsUpdate=true;
+        }
+      }
+      for(const m of o.lights||[])m.visible=true;
+      for(const b of o.bounds)b.h=b.height;
+      detailCell='';
+    }});
+    const damage=createDamageSystem({structure,
       crowd,
-      T,scene,blocks,objects:[...buildings,...vehicles],curb,impact,audio,hero,texture,
+      T,scene,inArea,nearby,curb,impact,audio,hero,texture,
       refresh:()=>{detailCell=''}
     });
+    const stats=monitor(structure,renderer,()=>{
+      if(nearby(hero.position).some(b=>b.owner.detailed&&b.box.containsPoint(hero.position)))hero.position.set(0,0,0)
+      wreckage.reset();crowd.reset();damage.reset();redraw=true
+    },false,level=>{high=level>1;quality()})
+    bootStage = '初始化战斗场景';
+    if(new URLSearchParams(location.search).has('debug'))window.city={scene,vehicles,hydrants,enemies,structure,damage,hero,camera,renderer,buildings,beam,handCannon,blocked,floorBelow}
     const spawns=[
       [-4,-30],[.5,-26],[3.55,-18],[4,-43],[-4,-51],[17,4],[22,-5],[-15,-4],[-28,2],
       [0,23],[5,34],[-3,42],[40,-5],[46,-23],[-49,-22],[-28,-47],[30,-49],[48,29],[0,-59],[-3,-70]
@@ -2452,7 +2567,7 @@
     }
 
 
-    const wreckage=createWreckage({T,scene,hero,damage,audio,flash,spark,impact,curb,blocks,glowMap,crowd});
+    const wreckage=createWreckage({T,scene,hero,damage,audio,flash,spark,impact,curb,nearby,glowMap,crowd});
     const captain=createCaptain({T,scene,hero,reflection,damage,curb,floorBelow,move,blocked,hit,flash,spark,audio,glowMap});
     const tracker=createTracker({
       T,canvas:$('tracking'),hero,camera,enemies,damage,captain,
@@ -2539,7 +2654,7 @@
         o.position.clone().applyQuaternion(e.g.quaternion).add(e.g.position))];
     }
     function blocked(p,margin=0) {
-      return blocks.some(b => abs(p.x-b.x)<b.w+margin && abs(p.z-b.z)<b.d+margin && p.y>=b.bottom && p.y<b.h);
+      return structure.blocked(p,margin,margin>.3)||nearby(p).some(b => !b.owner.detailed && abs(p.x-b.x)<b.w+margin && abs(p.z-b.z)<b.d+margin && p.y+(margin>.3?1.84:margin)>=b.bottom && p.y<b.h-.001);
     }
 
     // 从屏幕准星选取瞄准点，再由实际炮口发射，避免肩后视角造成的近距离偏差。
@@ -2563,6 +2678,7 @@
     }),sparkLimit);
     sparks.frustumCulled=false;
     sparks.count=0;
+    sparks.visible=false;
     sparks.instanceMatrix.setUsage(T.DynamicDrawUsage);
     scene.add(sparks);
     const particles=Array.from({length:sparkLimit},()=>({p:vec(),v:vec(),life:0}));
@@ -2595,8 +2711,11 @@
         sparks.setColorAt(count++,tint.set(a.color).multiplyScalar(.3+.7*k));
       }
       sparks.count=count;
-      sparks.instanceMatrix.needsUpdate=true;
-      if (sparks.instanceColor) sparks.instanceColor.needsUpdate=true;
+      sparks.visible=count>0;
+      if(count){
+        sparks.instanceMatrix.needsUpdate=true;
+        sparks.instanceColor.needsUpdate=true;
+      }
       for (let i=effects.length-1;i>=0;i--) {
         const e=effects[i];
         e.life-=dt;
@@ -2631,7 +2750,15 @@
       }
       beamGroup.visible=beamTime>0;
       if (beamTime>0) {
+        const before=beamTime;
         beamTime-=dt;
+        if(Math.floor(before*9)!==Math.floor(beamTime*9)&&beamTime>0){
+          const ray=forward.clone().applyQuaternion(beamGroup.quaternion)
+          const wall=damage.trace(emitter(),ray,80)
+          beamLength=wall?.distance??80
+          if(wall?.object?.street)damage.strike(wall,'beam')
+          else if(wall?.object)structure.hit(wall,105,3.1,'beam')
+        }
         beamGroup.position.copy(emitter());
         const t=max(0,beamTime/.35), w=sqrt(t)*(1+.1*sin(64*time));
         beamGroup.scale.set(w,w,beamLength/80);
@@ -3379,9 +3506,19 @@
     }
 
     function move(p,delta,margin) {
+      if(p===hero.position&&delta.lengthSq()>.64){
+        const steps=Math.ceil(delta.length()/.74)
+        const portion=delta.clone().divideScalar(steps)
+        for(let i=0;i<steps;i++)move(p,portion,margin)
+        return
+      }
       const next=p.clone().add(delta);
       next.x=clamp(next.x,-260,260);
       next.z=clamp(next.z,-260,260);
+      if(margin===.49 && !delta.y && structure.active.size){
+        const rise=structure.stepHeight(next)
+        if(rise>0)next.y+=rise
+      }
       if (!blocked(next,margin)) {
         p.copy(next);
       } else {
@@ -3453,9 +3590,9 @@
     let diving=false,support=0;
     // 与水平碰撞共用楼体退台和车辆的实时高度，坍塌后不遗留悬空平台。
     function floorBelow(p) {
-      let y=0;
-      for(const b of blocks) {
-        if(b.h>y && b.h<=p.y+.001 && abs(p.x-b.x)<b.w+.49 && abs(p.z-b.z)<b.d+.49) y=b.h;
+      let y=structure.floor(p);
+      for(const b of nearby(p)) {
+        if(!b.owner.detailed && b.h>y && b.h<=p.y+.001 && abs(p.x-b.x)<b.w+.49 && abs(p.z-b.z)<b.d+.49) y=b.h;
       }
       return y;
     }
@@ -3827,8 +3964,10 @@
       audio.wind(swinging || zipping || diving || dodgeTimer > 0 || totalSpeed > 15, totalSpeed);
     }
     function updatePlayer(dt) {
+      structure.approach(hero.position)
       if (isSpidey()) { updateSpideyPlayer(dt); return; }
       const wasAirborne=fly || hero.position.y>support+.01;
+      const oldY=hero.position.y;
       const climbing=!diving && controls.held('jump');
       if (climbing) {
         hold+=dt;
@@ -3841,18 +3980,21 @@
       const m=vec(r*cos(yaw)-f*sin(yaw),0,-f*cos(yaw)-r*sin(yaw));
       const speed=diving?10:(fly?23:7)*(fast?2:1);
       const p=hero.position;
+      if(fly&&!diving&&fast&&m.lengthSq())damage.ram(chest(),speed*dt+.78,m.clone().normalize())
       move(p,m.normalize().multiplyScalar(speed*dt),.49);
       support=floorBelow(p);
       if(diving) {
         vy=max(-86,vy-130*dt);
         p.y=max(support,p.y+vy*dt);
       } else if(fly) {
-        p.y=clamp(p.y+(climbing?14:down?-16:0)*dt,support,200);
+        const nextY=clamp(p.y+(climbing?14:down?-16:0)*dt,support,200)
+        if(nextY<=p.y||!structure.blocked(vec(p.x,nextY,p.z),.45))p.y=nextY
       } else {
         vy-=19*dt;
         p.y=max(support,p.y+vy*dt);
       }
-      if(p.y===support) {
+      if(!fly&&vy>0&&p.y>oldY&&structure.blocked(p,.45)){p.y=oldY;vy=0}
+      if(p.y===support&&(!fly||down||diving||support<=.16)) {
         if(diving) hardLanding(p);
         else if(wasAirborne) audio.play('land');
         diving=fly=false;
@@ -3880,7 +4022,7 @@
         test.copy(pivot).addScaledVector(delta,i/16);
         if (blocked(test,.24)) { distance=(i-1)/16; break }
       }
-      const desiredPos = pivot.clone().addScaledVector(delta,max(.09,distance));
+      const desiredPos = pivot.clone().addScaledVector(delta,max(structure.active.size ? .012 : .09,distance));
       desiredPos.y = max(.38, desiredPos.y);
       const desiredLook = desiredPos.clone().add(look);
       if (sp) {
@@ -3977,6 +4119,7 @@
       cooldown('beam',beamCd,BEAM_DELAY);
       cooldown('missile',missileCd,MISSILE_DELAY);
     }
+    let structureDt=0;
     function tick(dt) {
       if (hitstop > 0) {
         hitstop = max(0, hitstop - dt);
@@ -4028,7 +4171,7 @@
         enemyFlight.update(dt,time);
         updateShots(dt);
         if (!isSpidey()) repairArmor(dt);
-        damage.update(dt);
+        structureDt+=dt;
         wreckage.update(dt);
         crowd.update(dt);
         updateEffects(dt);
@@ -4080,6 +4223,7 @@
       effects.length=0;
       for (const a of particles) a.life=0;
       sparks.count=0;
+      sparks.visible=false;
       trailGeo.setDrawRange(0,0);
       currentWave = 1;
       enemies.forEach((e,i)=>{
@@ -4146,12 +4290,12 @@
     }
     $('start').onclick=start;
     document.addEventListener('pointerlockchange',()=>{
-      if (document.pointerLockElement!==canvas) pause();
+      if (document.pointerLockElement!==canvas && stats.panel.hidden) pause();
     });
     addEventListener('blur',pause);
     document.addEventListener('visibilitychange',()=>{ if (document.hidden) pause() });
     addEventListener('mousemove',e=>{
-      if (!active || finale.locked) return;
+      if (!active || finale.locked || !stats.panel.hidden) return;
       yaw-=e.movementX*.002;
       pitch=clamp(pitch-e.movementY*.002,-1,1);
     });
@@ -4217,7 +4361,7 @@
           }
         } else {
           if(diving) { diving=false; fly=true; vy=0; }
-          else if (!fly && hero.position.y<=support+.1) { vy=7; audio.play('jump'); }
+          else if (!fly && hero.position.y<=support+.1) { vy=support>3?10.6:7; audio.play('jump'); }
         }
       }
       if(action==='radar') tracker.cycle();
@@ -4241,11 +4385,12 @@
     let last=performance.now();
     quality();
     showArmor(0);
+    bootStage = '预热并渲染首帧';
+    await structure.warmup(renderer,[...new Set(vehicles.map(o=>o.sections[0]))]);
     render();
     $('start').disabled=$('quality').disabled=false;
     $('action').textContent='启动装甲';
     // 暂停时保留最后一帧。预览限到 30 帧，实战跟随屏幕刷新率。
-    const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
     renderer.setAnimationLoop(now=>{
       if (document.hidden) return;
       if (menu) {
@@ -4259,6 +4404,7 @@
           tick(step);
           dt-=step;
         }
+        if(structureDt>0){damage.update(structureDt);structureDt=0;}
         if (hp<=0) pause();
       } else if (!redraw) return;
       last=now;
@@ -4269,7 +4415,7 @@
   }
   boot().catch(err=>{
     console.error(err);
-    $('error').textContent='无法启动 3D 场景。请确认浏览器支持 WebGL 2，并通过静态服务器加载完整项目。';
+    $('error').textContent=bootStage+'失败。'+(err?.message || String(err));
     $('error').hidden=false;
     $('action').textContent='加载失败';
   });

@@ -101,6 +101,7 @@ function createEnemyFlight({T,enemies,hero,beast,curb,move,blocked,targetOf,ches
     velocity.lerp(motion,1-Math.exp(-dt*5));
     previous.copy(hero.position);
     fireWait-=dt;
+    const inside=damage.structure.approach(hero.position,false)
     for(const e of enemies) {
       if(e.final || e.hp<=0)continue;
       if(e.boss)flyBeast(time,dt);
@@ -117,6 +118,25 @@ function createEnemyFlight({T,enemies,hero,beast,curb,move,blocked,targetOf,ches
         const lateral=side*(e.air ? .86 : .46);
         const step=new T.Vector3(Math.sin(angle)*approach+Math.cos(angle)*lateral,0,
           Math.cos(angle)*approach-Math.sin(angle)*lateral).multiplyScalar(dt*(e.air?7.8:4.1)*webSlow);
+        if(!e.air && inside && inside.levels.length){
+          const o=inside.o, w=o.walls[0]
+          const side=p.z>o.z?1:-1
+          const edge=o.z+side*w.depth/2
+          if(Math.abs(hero.position.z-o.z)<w.depth/2 && Math.abs(hero.position.x-o.x)<w.width/2){
+            // Soldiers approach the nearest lobby entrance before closing
+            // on the player. Use a staging point to avoid clipping corners.
+            const outside=(p.z-edge)*side
+            const dx=Math.abs(p.x-o.x)
+            if(outside> -1.4 || dx>w.width/2){
+              const around=dx>w.width/2 && outside<1.8
+              next.set(around?o.x+Math.sign(p.x-o.x)*(w.width/2+1.6):o.x,p.y,
+                edge+side*(around?2.6:dx>1?1.8:-2.4))
+            }else next.set(hero.position.x,p.y,hero.position.z)
+            step.subVectors(next,p).clampLength(0,dt*4.1*webSlow)
+            if(horizontal<2.2)step.setScalar(0)
+            if(step.lengthSq())e.g.rotation.y=Math.atan2(step.x,step.z)
+          }
+        }
         move(p,step,e.air?1.5:.49);
         if(e.air){
           const y=hero.position.y+6+2*Math.sin(time*1.6+e.phase);
@@ -128,7 +148,8 @@ function createEnemyFlight({T,enemies,hero,beast,curb,move,blocked,targetOf,ches
           const stride=Math.min(1,step.length()/dt*.32)*Math.sin(time*10+e.phase);
           e.legs[0].rotation.x=stride*.55;
           e.legs[1].rotation.x=-stride*.55;
-          p.y=curb(p)+Math.abs(stride)*.053;
+          const floor=Math.max(curb(p),damage.structure.floor(p))
+          p.y=Math.max(floor+Math.abs(stride)*.053,p.y-dt*12);
         }
       }
       e.t-=dt*(e.webbed>0?.4:1);

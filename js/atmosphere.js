@@ -1,5 +1,5 @@
-// 三套可实时切换的曼哈顿电影级氛围预设（落日黄昏 / 雨夜霓虹 / 黎明蓝调）
-// 含定制天空球 Shader、湿滑路面动态调控、霓虹看板、井盖蒸汽、航空警示灯、雨丝/光尘粒子与零依赖半分辨率辉光（Bloom）。
+// 可实时切换的曼哈顿氛围预设（晴朗午后 / 落日黄昏 / 雨夜霓虹 / 黎明蓝调）
+// 含定制天空球 Shader、湿滑路面动态调控、霓虹看板、井盖蒸汽、雨丝粒子与零依赖半分辨率辉光（Bloom）。
 function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, hemi, street, blocks, texture, glowMap, cloudNoise }) {
   const { sin, cos, max, min, abs, floor } = Math;
 
@@ -31,8 +31,6 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       neonIntensity: 0.65,
       steamOpacity: 0.22,
       rainAmt: 0.0,
-      moteAmt: 1.0,
-      moteColor: 0xffd596,
       bloomThreshold: 1.02,
       bloomStrength: 0.18,
       windowMood: 0.48,
@@ -65,8 +63,6 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       neonIntensity: 1.48,
       steamOpacity: 0.46,
       rainAmt: 1.0,
-      moteAmt: 0.0,
-      moteColor: 0x8ad8ff,
       bloomThreshold: 0.85,
       bloomStrength: 0.34,
       windowMood: 1.0,
@@ -99,21 +95,31 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       neonIntensity: 0.88,
       steamOpacity: 0.34,
       rainAmt: 0.0,
-      moteAmt: 0.7,
-      moteColor: 0xcbe4ff,
       bloomThreshold: 0.95,
       bloomStrength: 0.22,
       windowMood: 0.65,
       forcePuddles: false
     }
   };
-  const ORDER = ['sunset', 'rain', 'dawn'];
+  PRESETS.day = {
+    ...PRESETS.sunset,id:'day',label:'晴朗午后',
+    daylight:new T.Vector3(-.46,.81,.38).normalize(),
+    sunDir:new T.Vector3(-.46,.81,.38).normalize(),
+    sunColor:0xffedd4,sunIntensity:3.58,fillColor:0xd6e7ff,fillIntensity:.94,
+    hemiSky:0xc8ddff,hemiGround:0x948374,hemiIntensity:1.34,
+    fogColor:0xb3ccdf,fogDensity:.0031,exposure:1.1,
+    horizon:[.78,.86,.96],horizonSun:[1.,.91,.79],midSky:[.22,.48,.86],zenith:[.063,.19,.47],
+    groundHaze:[.48,.55,.65],cloudTint:[1.,.98,.94],cloudShade:[.61,.7,.84],
+    sunHaloColor:[1.,.93,.82],sunDiskColor:[1.,1.,.97],windowMood:.27,
+    steamOpacity:.08,streetRough:.53,streetEnv:.84,bloomStrength:.13
+  };
+  const ORDER = ['day','sunset', 'rain', 'dawn'];
 
-  let currentId = 'sunset';
-  let targetId = 'sunset';
+  let currentId = 'day';
+  let targetId = 'day';
   let blend = 1;
-  let fromState = cloneState(PRESETS.sunset);
-  const liveState = cloneState(PRESETS.sunset);
+  let fromState = cloneState(PRESETS.day);
+  const liveState = cloneState(PRESETS.day);
 
   function cloneState(p) {
     return {
@@ -146,8 +152,6 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       neonIntensity: p.neonIntensity,
       steamOpacity: p.steamOpacity,
       rainAmt: p.rainAmt,
-      moteAmt: p.moteAmt,
-      moteColor: new T.Color(p.moteColor),
       bloomThreshold: p.bloomThreshold,
       bloomStrength: p.bloomStrength,
       forcePuddles: p.forcePuddles
@@ -262,10 +266,6 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     return { mat, baseColor: new T.Color(d.edge), phase: idx * 1.7 };
   });
 
-  // 楼顶红色航空警示灯
-  const beaconGeo = new T.SphereGeometry(0.45, 8, 8);
-  const beaconMat = new T.MeshBasicMaterial({ color: 0xff2f42, toneMapped: false });
-  const beacons = [];
   const neonGlowSprites = [];
   const neonPlane = new T.PlaneGeometry(1, 1);
 
@@ -276,24 +276,10 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
   };
 
   function populateCityProps() {
-    // 筛选街区周边真实楼体立面，挂载霓虹巨幕与屋顶警示灯（不遮挡出生点主街视线）
+    // 筛选街区周边真实楼体立面，挂载霓虹巨幕（不遮挡出生点主街视线）
     const tall = blocks.filter(b => b.h >= 24 && b.w >= 4 && b.d >= 4 && Math.hypot(b.x, b.z) > 18 && Math.hypot(b.x, b.z) < 165);
     const usedPos = [];
     for (const b of tall) {
-      // 屋顶闪烁红灯
-      if (b.h >= 34 && beacons.length < 28) {
-        const bm = new T.Mesh(beaconGeo, beaconMat);
-        bm.position.set(b.x + (sRand() - 0.5) * b.w * 0.6, b.h + 0.55, b.z + (sRand() - 0.5) * b.d * 0.6);
-        neonGroup.add(bm);
-        const sp = new T.Sprite(new T.SpriteMaterial({
-          map: glowMap, color: 0xff2e44, transparent: true, opacity: 0.85,
-          depthWrite: false, blending: T.AdditiveBlending, toneMapped: false
-        }));
-        sp.position.copy(bm.position);
-        sp.scale.setScalar(5.5);
-        neonGroup.add(sp);
-        beacons.push({ sp, ph: sRand() * Math.PI * 2 });
-      }
       // 霓虹看板（限制数量，疏密有致）
       if (neonMeshes.length >= 22 || sRand() > 0.56) continue;
       if (usedPos.some(u => Math.hypot(u.x - b.x, u.z - b.z) < 26)) continue;
@@ -323,6 +309,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       gsp.position.set(sx + (onX ? Math.sign(towardX) * 0.6 : 0), sy, sz + (!onX ? Math.sign(towardZ) * 0.6 : 0));
       gsp.scale.set(signW * 1.9, signH * 3.2, 1);
       neonGroup.add(gsp);
+      (b.owner.lights??=[]).push(m,gsp);
       neonGlowSprites.push({ sp: gsp, ph: sm.phase });
     }
   }
@@ -374,34 +361,14 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
   rainLines.visible = false;
   scene.add(rainLines);
 
-  // 天气粒子 2：落日金尘 / 黎明晨雾微粒
-  const maxMotes = 220;
-  const motePos = new Float32Array(maxMotes * 3);
-  const moteSeeds = Array.from({ length: maxMotes }, () => ({
-    x: (Math.random() - 0.5) * 68,
-    y: Math.random() * 34,
-    z: (Math.random() - 0.5) * 68,
-    ph: Math.random() * Math.PI * 2,
-    sp: 0.4 + Math.random() * 0.7
-  }));
-  const moteGeo = new T.BufferGeometry();
-  const moteAttr = new T.BufferAttribute(motePos, 3);
-  moteAttr.setUsage(T.DynamicDrawUsage);
-  moteGeo.setAttribute('position', moteAttr);
-  const moteMat = new T.PointsMaterial({
-    map: glowMap, color: 0xffd596, size: 0.62, transparent: true, opacity: 0,
-    depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true, fog: false
-  });
-  const motePoints = new T.Points(moteGeo, moteMat);
-  motePoints.frustumCulled = false;
-  motePoints.visible = false;
-  scene.add(motePoints);
-
   // 零依赖半分辨率辉光（Bloom）后处理管线：提取高亮 → 水平/垂直模糊 → 柔光叠加
   const useFloat = renderer.extensions.has('EXT_color_buffer_float');
   const rtType = useFloat ? T.HalfFloatType : T.UnsignedByteType;
   let bloomW = 2, bloomH = 2;
   const mainRT = new T.WebGLRenderTarget(4, 4, { type: rtType, samples: 0 });
+  mainRT.depthTexture=new T.DepthTexture(4,4);
+  const previousVP=new T.Matrix4(),vp=new T.Matrix4();
+  let history=false;
   const brightRT = new T.WebGLRenderTarget(2, 2, { type: rtType });
   const blurRT = new T.WebGLRenderTarget(2, 2, { type: rtType });
 
@@ -440,13 +407,42 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     uniforms: {
       tScene: { value: mainRT.texture },
       tBloom: { value: brightRT.texture },
+      depthMap:{value:mainRT.depthTexture}, heat:{value:new T.Vector4()},
+      reprojection:{value:new T.Matrix4()},
       strength: { value: liveState.bloomStrength }
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
     fragmentShader: `
-      uniform sampler2D tScene, tBloom; uniform float strength; varying vec2 vUv;
+      uniform sampler2D tScene, tBloom,depthMap; uniform float strength;
+      uniform mat4 reprojection;
+      uniform vec4 heat;
+      float linearDepth(float z){return .09/(1.-z*(1.-.09/1550.));} varying vec2 vUv;
       void main() {
-        vec3 base = texture2D(tScene, vUv).rgb;
+        vec2 uv=vUv;
+        vec2 delta=uv-heat.xy;
+        float r=length(delta);
+        if(heat.w>.01 && r<heat.z){
+          uv+=delta*.008*heat.w*sin(210.*r-heat.w*16.)*(1.-smoothstep(0.,heat.z,r));
+        }
+        vec3 base=texture2D(tScene,uv).rgb;
+        float z=texture2D(depthMap,uv).r;
+        float depth=linearDepth(z);
+        if(depth<85.){
+          // Short screen-space horizon samples emphasize contact under debris.
+          float occlusion=0.;
+          for(int i=0;i<8;i++){
+            float phi=2.4*float(i);
+            vec2 off=vec2(cos(phi)*.57,sin(phi))*(.023+.014*float(i))/max(3.,depth);
+            float dz=depth-linearDepth(texture2D(depthMap,uv+off).r);
+            occlusion+=smoothstep(.035,.18,dz)*(1.-smoothstep(.25,1.1,dz));
+          }
+          base*=1.-.049*occlusion;
+          vec4 old=reprojection*vec4(uv*2.-1.,z*2.-1.,1.);
+          vec2 motion=clamp(old.xy/old.w*.5+.5-uv,vec2(-.014),vec2(.014));
+          if(length(motion)>.001){
+            base=.76*base+.12*(texture2D(tScene,uv+motion*.22).rgb+texture2D(tScene,uv-motion*.22).rgb);
+          }
+        }
         vec3 glow = texture2D(tBloom, vUv).rgb;
         gl_FragColor = vec4(base + glow * strength, 1.);
         #include <tonemapping_fragment>
@@ -498,7 +494,6 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     brightMat.uniforms.threshold.value = liveState.bloomThreshold;
     compMat.uniforms.strength.value = liveState.bloomStrength;
     if (typeof cityWindowMood !== 'undefined') cityWindowMood.value = PRESETS[targetId].windowMood ?? 0.55;
-    moteMat.color.copy(liveState.moteColor);
     steamMatBase.opacity = liveState.steamOpacity;
   }
 
@@ -529,7 +524,6 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
         streetRough: liveState.streetRough, streetMetal: liveState.streetMetal,
         streetEnv: liveState.streetEnv, neonIntensity: liveState.neonIntensity,
         steamOpacity: liveState.steamOpacity, rainAmt: liveState.rainAmt,
-        moteAmt: liveState.moteAmt, moteColor: liveState.moteColor.getHex(),
         bloomThreshold: liveState.bloomThreshold, bloomStrength: liveState.bloomStrength,
         forcePuddles: PRESETS[id].forcePuddles
       });
@@ -576,15 +570,13 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       liveState.neonIntensity = lerpNum(fromState.neonIntensity, dst.neonIntensity, t);
       liveState.steamOpacity = lerpNum(fromState.steamOpacity, dst.steamOpacity, t);
       liveState.rainAmt = lerpNum(fromState.rainAmt, dst.rainAmt, t);
-      liveState.moteAmt = lerpNum(fromState.moteAmt, dst.moteAmt, t);
-      liveState.moteColor.copy(fromState.moteColor).lerp(new T.Color(dst.moteColor), t);
       liveState.bloomThreshold = lerpNum(fromState.bloomThreshold, dst.bloomThreshold, t);
       liveState.bloomStrength = lerpNum(fromState.bloomStrength, dst.bloomStrength, t);
       liveState.forcePuddles = dst.forcePuddles;
       applyLiveToScene();
     }
 
-    // 霓虹看板闪烁 & 航空警示红灯呼吸
+    // 霓虹看板闪烁
     const nMul = liveState.neonIntensity;
     for (const sm of signMats) {
       const flick = 0.92 + 0.08 * sin(time * 3.1 + sm.phase) * (sin(time * 19 + sm.phase * 3) > 0.92 ? 0.55 : 1);
@@ -593,12 +585,6 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     for (const g of neonGlowSprites) {
       g.sp.material.opacity = (0.14 + 0.24 * nMul) * (0.88 + 0.12 * sin(time * 2.4 + g.ph));
     }
-    for (const b of beacons) {
-      const blink = Math.pow(max(0, sin(time * 2.2 + b.ph)), 4);
-      b.sp.material.opacity = 0.25 + blink * (0.55 + 0.25 * nMul);
-      b.sp.scale.setScalar(3.6 + blink * 4.2);
-    }
-
     // 井盖白蒸汽
     for (const sf of steamPuffs) {
       sf.life = (sf.life + dt * sf.speed) % 1;
@@ -637,35 +623,13 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       rainAttr.needsUpdate = true;
     }
 
-    // 落日金尘 / 黎明光尘
-    const showMotes = liveState.moteAmt > 0.02;
-    motePoints.visible = showMotes;
-    if (showMotes) {
-      moteMat.opacity = (menu ? 0.35 : 0.44) * liveState.moteAmt;
-      const count = high ? maxMotes : 90;
-      moteGeo.setDrawRange(0, count);
-      const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
-      for (let i = 0; i < count; i++) {
-        const m = moteSeeds[i];
-        m.x += sin(time * 0.35 + m.ph) * 0.45 * dt;
-        m.y += cos(time * 0.28 + m.ph * 1.3) * 0.25 * dt;
-        if (m.x < cx - 34) m.x += 68;
-        if (m.x > cx + 34) m.x -= 68;
-        if (m.y < max(1, cy - 14)) m.y = cy + 16;
-        if (m.y > cy + 20) m.y = max(1.5, cy - 12);
-        if (m.z < cz - 34) m.z += 68;
-        if (m.z > cz + 34) m.z -= 68;
-        const o = i * 3;
-        motePos[o] = m.x; motePos[o + 1] = m.y; motePos[o + 2] = m.z;
-      }
-      moteAttr.needsUpdate = true;
-    }
   }
 
   function clampOpacity(v) { return min(1, max(0, v)); }
 
-  function renderFrame(useBloom) {
+  function renderFrame(useBloom,heat,motion) {
     if (!useBloom) {
+      history=false;
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
       return;
@@ -673,6 +637,14 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     renderer.setRenderTarget(mainRT);
     renderer.render(scene, camera);
 
+    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    const u=compMat.uniforms
+    if(history&&motion)u.reprojection.value.copy(vp).invert().premultiply(previousVP)
+    else u.reprojection.value.identity()
+    previousVP.copy(vp);history=true
+    const q=u.heat.value.set(heat.x,heat.y,heat.z,1).applyMatrix4(vp)
+    if(q.w>0)q.set(q.x/q.w*.5+.5,q.y/q.w*.5+.5,min(.4,6/q.w),heat.w)
+    else q.w=0
     // 提取高亮
     renderer.setRenderTarget(brightRT);
     renderer.render(brightScene, quadCam);
@@ -695,7 +667,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
   }
 
   // 初始化默认黄昏 Preset
-  setPreset('sunset', true);
+  setPreset('day', true);
 
   return {
     presets: ORDER.map(id => ({ id, label: PRESETS[id].label })),

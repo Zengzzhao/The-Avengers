@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><link rel="icon" href="data:," /><title>结构破坏试验场</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #a6b2bb;
+    }
+    canvas {
+      display: block;
+      cursor: crosshair;
+    }
+    footer {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      color: white;
+      background: #16232bc9;
+      padding: 10px 16px;
+      font: 14px system-ui;
+    }
+  </style>
+  <body>
+    <footer>结构试验场　左键连续射击　右键拖动旋转　滚轮缩放　B 底层断柱试验　R 重建</footer>
+    <script src="vendor/three.r170.min.js"></script>
+    <script type="module">
+      import { monitor } from './js/structure/debug.js';
+      import { createStructure } from './js/structure/system.js?v=3';
+      const T = window.THREE,
+        scene = new T.Scene(),
+        camera = new T.PerspectiveCamera(52, 1, 0.1, 650);
+      const renderer = new T.WebGLRenderer({ antialias: true });
+      document.body.append(renderer.domElement);
+      renderer.toneMapping = T.ACESFilmicToneMapping;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = T.PCFSoftShadowMap;
+      scene.background = new T.Color(0xb6c9d7);
+      scene.fog = new T.FogExp2(0xb6c9d7, 0.005);
+      scene.add(new T.HemisphereLight(0xd4e7ff, 0xaca18d, 1.48));
+      const sun = new T.DirectionalLight(0xffe2bc, 3.1);
+      sun.position.set(44, 57, 32);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45 });
+      sun.shadow.normalBias = 0.035;
+      scene.add(sun);
+      const surface = document.createElement('canvas');
+      surface.width = surface.height = 512;
+      const ctx = surface.getContext('2d');
+      const pixels = ctx.createImageData(512, 512);
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const c = 96 + Math.random() * 72;
+        pixels.data.set([c, c + 2, c + 5, 255], i);
+      }
+      ctx.putImageData(pixels, 0, 0);
+      ctx.fillStyle = '#1c222578';
+      for (let x = 0; x < 512; x += 128) {
+        ctx.fillRect(x, 0, 1, 512);
+        ctx.fillRect(0, x, 512, 1);
+      }
+      ctx.fillStyle = '#d8b585ae';
+      ctx.fillRect(3, 3, 74, 3);
+      ctx.fillRect(3, 3, 3, 74);
+      const pavement = new T.CanvasTexture(surface);
+      pavement.wrapS = pavement.wrapT = T.RepeatWrapping;
+      pavement.repeat.set(60, 60);
+      const floor = new T.Mesh(
+        new T.PlaneGeometry(900, 900),
+        new T.MeshStandardMaterial({
+          color: 0x83888a,
+          map: pavement,
+          bumpMap: pavement,
+          bumpScale: 0.014,
+          roughness: 0.83,
+        }),
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      floor.position.y = 0.15;
+      scene.add(floor);
+      const owners = [{ id: 0, x: 0, z: 0, walls: [{ width: 24, depth: 21, height: 24, bottom: 0 }] }];
+      const sim = await createStructure({ scene, camera, owners });
+      await sim.warmup(renderer);
+      let distance = 44,
+        yaw = 0.39,
+        pitch = 0.21;
+      function resize() {
+        camera.aspect = innerWidth / innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(innerWidth, innerHeight);
+        camera.position.setFromSphericalCoords(distance, Math.PI / 2 - pitch, yaw);
+        camera.position.y += 11;
+        camera.lookAt(0, 11, 0);
+      }
+      onresize = resize;
+      resize();
+      function rebuild() {
+        sim.reset();
+        owners.forEach(sim.activate);
+      }
+      rebuild();
+      const stats = monitor(sim, renderer, rebuild, true, (l) => {
+        renderer.shadowMap.enabled = l > 1;
+      });
+      let firing = false,
+        drag = false,
+        x,
+        y,
+        lastShot = -1;
+      oncontextmenu = (e) => e.preventDefault();
+      const canvas = renderer.domElement;
+      canvas.onpointerdown = (e) => {
+        x = e.clientX;
+        y = e.clientY;
+        if (e.button === 2) drag = true;
+        else firing = true;
+      };
+      onpointerup = onblur = () => {
+        drag = firing = false;
+      };
+      canvas.onpointermove = (e) => {
+        x = e.clientX;
+        y = e.clientY;
+        if (drag) {
+          yaw -= e.movementX * 0.006;
+          pitch = Math.max(-0.15, Math.min(1.5, pitch + e.movementY * 0.006));
+          resize();
+        }
+      };
+      canvas.onwheel = (e) => {
+        distance = Math.max(12, Math.min(130, distance + e.deltaY * 0.045));
+        resize();
+      };
+      onkeydown = (e) => {
+        if (e.repeat) return;
+        if (e.code === 'KeyR') rebuild();
+        if (e.code === 'KeyB') {
+          const b = sim.active.get(owners[0]);
+          for (const n of b.levels[0]?.posts || []) {
+            const a = n.parts[0];
+            if (a)
+              sim.hit(
+                { object: b.o, part: a, p: a.p.clone(), dir: new T.Vector3(0.6, 0, -0.8) },
+                490,
+                3.35,
+                'blast',
+              );
+          }
+        }
+      };
+      let last = performance.now();
+      renderer.setAnimationLoop((now) => {
+        sim.update(Math.max(0, (now - last) / 1000));
+        last = now;
+        if (firing && now - lastShot > 120) {
+          lastShot = now;
+          const ray = new T.Raycaster();
+          ray.setFromCamera({ x: (x / innerWidth) * 2 - 1, y: 1 - (y / innerHeight) * 2 }, camera);
+          const hit = sim.trace(camera.position, ray.ray.direction, 200);
+          if (hit) sim.hit(hit, 190, 3.9, 'blast');
+        }
+        renderer.render(scene, camera);
+        stats();
+      });
+      window.lab = { sim, renderer, owners, rebuild };
+    </script>
+  </body>
+</html>
