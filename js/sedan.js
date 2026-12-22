@@ -259,5 +259,20 @@ function streetSedan(T, reflection, texture) {
       add(label, g, white);
     }
   }
-  return { size, body, taxi: pack(), paint, sources };
+  // Distant cars keep their silhouette and paint without the interior,
+  // transparent glazing, wheel spokes or grille. Never fracture this proxy.
+  const taxi=pack(), sourceCount=sources.length;
+  sets.clear();
+  box(paint,white,0,.61,0,1.93,.73,4.91);
+  box(paint,white,0,1.49,-.25,1.55,.08,1.62);
+  loft(rubber,[[-1.66,.87,.95,1,.025],[-1,.76,.95,1.47,.04],
+    [.52,.76,.95,1.47,.04],[1.22,.87,.95,1,.025]],0x445263);
+  for(const x of [-.91,.91])for(const z of [-1.55,1.55])
+    add(rubber,new T.CylinderGeometry(.36,.36,.21,9).rotateZ(Math.PI/2).translate(x,.36,z),black);
+  for(const x of [-.67,.67]){
+    box(rubber,0xf0ebcc,x,.72,2.46,.47,.18,.035);
+    box(rubber,0xb11f19,x,.73,-2.46,.47,.18,.035);
+  }
+  sources.length=sourceCount;
+  return { size, body, taxi, distant:pack(), paint, sources };
 }

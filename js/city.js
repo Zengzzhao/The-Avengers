@@ -54,10 +54,12 @@ async function parkCars({T, place, reflection, addBlock, vehicles, texture}) {
     const color = kind===1 ? [0x90989c,0x5c748b,0x47484a][Math.abs(Math.round(x+z))%3] : 0xffffff;
     car.paint=kind===0?0xffae0a:color
     const parts=model===sedan?kind===0?[...sedan.body,...sedan.taxi]:sedan.body:[model]
-    for(const {material,geometry} of parts){
+    function draw({material,geometry},lod){
       const tint=material===sedan.paint?(kind===0?0xffae0a:color):0xffffff
-      place(material,x,size.y/2,z,1,1,1,tint,geometry,(alongZ?0:Math.PI/2)+(flip?Math.PI:0),car)
+      place(material,x,size.y/2,z,1,1,1,tint,geometry,(alongZ?0:Math.PI/2)+(flip?Math.PI:0),car).lod=lod
     }
+    for(const part of parts)draw(part,model===sedan?'near':'all')
+    if(model===sedan)for(const part of sedan.distant)draw(part,'far')
     place(shade,x,.019,z,size.x*1.65,1,size.z*1.27,0xffffff,plane,alongZ?0:Math.PI/2,car);
     car.parts.at(-1).shadow=true;
     addBlock(car, (alongZ?size.x:size.z)/2,(alongZ?size.z:size.x)/2,size.y);
@@ -142,13 +144,14 @@ function streetReflections({T,renderer,scene,camera,ground,street,roadPhoto}) {
     mirror.updateMatrixWorld();
     projection.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
     ground.visible=false;
-    const shadows=renderer.shadowMap.autoUpdate;
-    renderer.shadowMap.autoUpdate=false;
+    const shadows=renderer.shadowMap.needsUpdate;
+    renderer.shadowMap.needsUpdate=false;
     renderer.setRenderTarget(target);
     renderer.render(scene,mirror);
     renderer.setRenderTarget(null);
-    renderer.shadowMap.autoUpdate=shadows;
+    renderer.shadowMap.needsUpdate=shadows;
     ground.visible=true;
+    return true;
   };
 }
 

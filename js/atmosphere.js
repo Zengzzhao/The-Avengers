@@ -369,8 +369,8 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
   mainRT.depthTexture=new T.DepthTexture(4,4);
   const previousVP=new T.Matrix4(),vp=new T.Matrix4();
   let history=false;
-  const brightRT = new T.WebGLRenderTarget(2, 2, { type: rtType });
-  const blurRT = new T.WebGLRenderTarget(2, 2, { type: rtType });
+  const brightRT = new T.WebGLRenderTarget(2, 2, { type: rtType, depthBuffer:false });
+  const blurRT = new T.WebGLRenderTarget(2, 2, { type: rtType, depthBuffer:false });
 
   const quadGeo = new T.PlaneGeometry(2, 2);
   const quadCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -408,13 +408,13 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       tScene: { value: mainRT.texture },
       tBloom: { value: brightRT.texture },
       depthMap:{value:mainRT.depthTexture}, heat:{value:new T.Vector4()},
-      reprojection:{value:new T.Matrix4()},
+      reprojection:{value:new T.Matrix4()}, detail:{value:true},
       strength: { value: liveState.bloomStrength }
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
     fragmentShader: `
       uniform sampler2D tScene, tBloom,depthMap; uniform float strength;
-      uniform mat4 reprojection;
+      uniform mat4 reprojection; uniform bool detail;
       uniform vec4 heat;
       float linearDepth(float z){return .09/(1.-z*(1.-.09/1550.));} varying vec2 vUv;
       void main() {
@@ -427,28 +427,30 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
         vec3 base=texture2D(tScene,uv).rgb;
         float z=texture2D(depthMap,uv).r;
         float depth=linearDepth(z);
-        if(depth<85.){
+        // Reconstruct opaque depth for the native-resolution player pass.
+        gl_FragDepth=z;
+        if(detail && depth<85.){
           // Short screen-space horizon samples emphasize contact under debris.
           float occlusion=0.;
-          for(int i=0;i<8;i++){
+          for(int i=0;i<4;i++){
             float phi=2.4*float(i);
-            vec2 off=vec2(cos(phi)*.57,sin(phi))*(.023+.014*float(i))/max(3.,depth);
+            vec2 off=vec2(cos(phi)*.57,sin(phi))*(.023+.028*float(i))/max(3.,depth);
             float dz=depth-linearDepth(texture2D(depthMap,uv+off).r);
             occlusion+=smoothstep(.035,.18,dz)*(1.-smoothstep(.25,1.1,dz));
           }
-          base*=1.-.049*occlusion;
+          base*=1.-.085*occlusion;
           vec4 old=reprojection*vec4(uv*2.-1.,z*2.-1.,1.);
           vec2 motion=clamp(old.xy/old.w*.5+.5-uv,vec2(-.014),vec2(.014));
           if(length(motion)>.001){
             base=.76*base+.12*(texture2D(tScene,uv+motion*.22).rgb+texture2D(tScene,uv-motion*.22).rgb);
           }
         }
-        vec3 glow = texture2D(tBloom, vUv).rgb;
+        vec3 glow = strength>0. ? texture2D(tBloom, vUv).rgb : vec3(0.);
         gl_FragColor = vec4(base + glow * strength, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
-    depthTest: false, depthWrite: false
+    depthTest: true, depthWrite: true, depthFunc:T.AlwaysDepth
   });
   const brightScene = new T.Scene(); brightScene.add(new T.Mesh(quadGeo, brightMat));
   const blurScene = new T.Scene(); blurScene.add(new T.Mesh(quadGeo, blurMat));
@@ -457,6 +459,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
   function resize(w, h, pixelRatio) {
     const rw = max(4, floor(w * pixelRatio));
     const rh = max(4, floor(h * pixelRatio));
+    history=false;
     mainRT.setSize(rw, rh);
     bloomW = max(2, floor(rw * 0.20));
     bloomH = max(2, floor(rh * 0.20));
@@ -627,38 +630,65 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
 
   function clampOpacity(v) { return min(1, max(0, v)); }
 
-  function renderFrame(useBloom,heat,motion) {
-    if (!useBloom) {
-      history=false;
-      renderer.setRenderTarget(null);
-      renderer.render(scene, camera);
-      return;
+  // Three r170 filters shadow casters using the colour camera's layers.
+  // Include the foreground only during the built-in shadow traversal.
+  const shadows=renderer.shadowMap;
+  const drawShadows=shadows.render.bind(shadows);
+  shadows.render=(lights,root,view)=>{
+    if(!shadows.enabled || (!shadows.autoUpdate && !shadows.needsUpdate)) return;
+    const mask=view.layers.mask;
+    if(root===scene) view.layers.enable(1);
+    try { drawShadows(lights,root,view); }
+    finally { view.layers.mask=mask; }
+  };
+  function renderFrame(useBloom,heat,motion,detail) {
+    const mask=camera.layers.mask, clear=renderer.autoClear;
+    const updateMatrices=scene.matrixWorldAutoUpdate, cityVisible=sceneRoot.visible;
+    try {
+      camera.layers.set(0);
+      drawWorld(useBloom,heat,motion,detail);
+      scene.matrixWorldAutoUpdate=false;
+      sceneRoot.visible=false;
+      camera.layers.set(1);
+      renderer.autoClear=false;
+      renderer.render(scene,camera);
+    } finally {
+      renderer.autoClear=clear;
+      sceneRoot.visible=cityVisible;
+      camera.layers.mask=mask;
+      scene.matrixWorldAutoUpdate=updateMatrices;
     }
+  }
+  function drawWorld(useBloom,heat,motion,detail) {
     renderer.setRenderTarget(mainRT);
     renderer.render(scene, camera);
 
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     const u=compMat.uniforms
-    if(history&&motion)u.reprojection.value.copy(vp).invert().premultiply(previousVP)
+    if(detail&&history&&motion)u.reprojection.value.copy(vp).invert().premultiply(previousVP)
     else u.reprojection.value.identity()
     previousVP.copy(vp);history=true
     const q=u.heat.value.set(heat.x,heat.y,heat.z,1).applyMatrix4(vp)
     if(q.w>0)q.set(q.x/q.w*.5+.5,q.y/q.w*.5+.5,min(.4,6/q.w),heat.w)
     else q.w=0
-    // 提取高亮
-    renderer.setRenderTarget(brightRT);
-    renderer.render(brightScene, quadCam);
+    u.detail.value=detail;
+    u.strength.value=useBloom ? liveState.bloomStrength : 0;
+    if(useBloom) {
+      // 提取高亮
+      renderer.setRenderTarget(brightRT);
+      renderer.render(brightScene, quadCam);
 
-    // 可分离高斯模糊（水平 + 垂直两趟）
-    blurMat.uniforms.tInput.value = brightRT.texture;
-    blurMat.uniforms.dir.value.set(1.45 / bloomW, 0);
-    renderer.setRenderTarget(blurRT);
-    renderer.render(blurScene, quadCam);
+      // 可分离高斯模糊（水平 + 垂直两趟）
+      blurMat.uniforms.tInput.value = brightRT.texture;
+      blurMat.uniforms.dir.value.set(1.45 / bloomW, 0);
+      renderer.setRenderTarget(blurRT);
+      renderer.render(blurScene, quadCam);
 
-    blurMat.uniforms.tInput.value = blurRT.texture;
-    blurMat.uniforms.dir.value.set(0, 1.45 / bloomH);
-    renderer.setRenderTarget(brightRT);
-    renderer.render(blurScene, quadCam);
+      blurMat.uniforms.tInput.value = blurRT.texture;
+      blurMat.uniforms.dir.value.set(0, 1.45 / bloomH);
+      renderer.setRenderTarget(brightRT);
+      renderer.render(blurScene, quadCam);
+    }
 
     // 柔光叠加回主屏
     compMat.uniforms.tBloom.value = brightRT.texture;

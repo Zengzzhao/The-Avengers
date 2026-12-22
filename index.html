@@ -594,11 +594,12 @@
   <script src="./js/controls.js"></script>
   <script src="./js/armor.js"></script>
   <script src="./js/spiderman.js?v=8"></script>
-  <script src="./js/atmosphere.js?v=2"></script>
+  <script src="./js/atmosphere.js?v=4"></script>
   <script src="./js/tracking.js"></script>
-  <script src="./js/sedan.js?v=2"></script>
-  <script src="./js/street-damage.js?v=2"></script>
-  <script src="./js/city.js?v=3"></script>
+  <script src="./js/sedan.js?v=3"></script>
+  <script src="./js/street-damage.js?v=3"></script>
+  <script src="./js/city.js?v=5"></script>
+  <script src="./js/skyline.js?v=1"></script>
   <script src="./js/architecture.js?v=3"></script>
   <script src="./js/destruction.js?v=2"></script>
   <script src="./js/invaders.js"></script>
@@ -758,7 +759,9 @@
     const sunDir = vec(.063, .12, -1).normalize();
     const sun = new T.DirectionalLight(0xffdfb9, 3.8);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    const constrained=(navigator.hardwareConcurrency||8)<=4 || (navigator.deviceMemory||8)<=4;
+    const mapSize=constrained?1024:2048;
+    sun.shadow.mapSize.set(mapSize,mapSize);
     sun.shadow.bias = -.00022;
     sun.shadow.normalBias = .024;
     scene.add(sun, sun.target);
@@ -843,24 +846,52 @@
 
 
     const nearbyBatches=[];
-    function fillInstances(batch,entries,inRange) {
+    // Group street detail once. Detached parts can leave their original block,
+    // so blocks with active destruction still check the live transforms.
+    function groupDetails(entries) {
+      const groups=new Map();
+      for(const entry of entries){
+        const a=entry[0].elements, x=Math.floor(a[12]/48)*48+24, z=Math.floor(a[14]/48)*48+24;
+        const key=x+'/'+z;
+        if(!groups.has(key)) groups.set(key,{x,z,entries:[],moving:0,visible:false});
+        const group=groups.get(key);
+        group.entries.push(entry);
+        entry.detailGroup=group;
+      }
+      return [...groups.values()];
+    }
+    function fillInstances(batch,groups,inRange,nearBlock) {
       let i=0;
-      for (const entry of entries) {
-        const [matrix,color]=entry;
-        entry.batch=batch;
-        entry.slot=-1;
-        if (entry.removed) continue;
-        const e=matrix.elements;
-        if (inRange && !inRange(e[12],e[13],e[14])) continue;
-        entry.slot=i;
-        batch.setMatrixAt(i,matrix);
-        batch.setColorAt(i,tint.set(color));
-        i++;
+      for(const group of groups){
+        if(nearBlock && !group.moving && !nearBlock(group.x,group.z)){
+          if(group.visible)for(const entry of group.entries)entry.slot=-1;
+          group.visible=false;
+          continue;
+        }
+        group.visible=true;
+        for (const entry of group.entries) {
+          const matrix=entry[0], e=matrix.elements;
+          if (entry.removed || (inRange && !inRange(e[12],e[13],e[14],entry.lod))) {
+            entry.slot=-1;
+            continue;
+          }
+          entry.slot=i;
+          batch.setMatrixAt(i,matrix);
+          batch.setColorAt(i,tint.set(entry[1]));
+          i++;
+        }
       }
       batch.count=i;
       batch.visible=i>0;
-      batch.instanceMatrix.needsUpdate=true;
-      if (batch.instanceColor) batch.instanceColor.needsUpdate=true;
+      if (!i) return;
+      for (const attribute of [batch.instanceMatrix,batch.instanceColor]) {
+        if(inRange){
+          attribute.setUsage(T.DynamicDrawUsage);
+          attribute.clearUpdateRanges();
+          attribute.addUpdateRange(0,i*attribute.itemSize);
+        }
+        attribute.needsUpdate=true;
+      }
     }
 
     function buildBatches() {
@@ -875,30 +906,44 @@
         for (const data of [permanent,nearby]) {
           if (!data.length) continue;
           const batch=new T.InstancedMesh(geo,m,data.length);
+          for(const entry of data){entry.batch=batch;entry.slot=-1;}
           batch.castShadow=!m.isMeshBasicMaterial && m.userData.casts!==false;
           batch.receiveShadow=!m.isMeshBasicMaterial;
           if (data===nearby) {
             batch.frustumCulled=false;
-            nearbyBatches.push({batch,data});
-          } else fillInstances(batch,data);
+            nearbyBatches.push({batch,groups:groupDetails(data)});
+          } else fillInstances(batch,[{entries:data}]);
           sceneRoot.add(batch);
         }
       }
       batches.clear();
     }
 
-    // 以 12 米为步长更新小物件的实例列表，不在每帧遍历整座城市。
+    // 按相机网格和朝向分档更新，视锥留出转身、跨格和投影的余量。
     let detailCell='';
+    const detailView=vec();
     function updateDetail() {
       const x=Math.round(camera.position.x/12)*12, y=Math.round(camera.position.y/12)*12;
-      const z=Math.round(camera.position.z/12)*12, key=[x,y,z,menu,high].join('/');
+      const z=Math.round(camera.position.z/12)*12;
+      const v=camera.getWorldDirection(detailView);
+      const key=[x,y,z,Math.round(v.x*4),Math.round(v.y*4),Math.round(v.z*4),menu,high,loadTier].join('/');
       if (key===detailCell) return;
       detailCell=key;
-      const visible=(a,b,c)=>{
-        const radius=b<8 ? (high?106:65) : (high?210:128);
-        return (a-x)**2+(b-y)**2+(c-z)**2<radius**2;
+      const halfAngle=Math.atan(Math.tan(camera.fov*PI/360)*Math.hypot(camera.aspect,1));
+      const cutoff=cos(min(PI/2,halfAngle+.39));
+      const distanceScale=1-.11*loadTier;
+      const streetRange=((high?106:78)*distanceScale)**2;
+      const upperRange=((high?150:108)*distanceScale)**2;
+      const closeRange=((high?47:34)*distanceScale)**2;
+      const visible=(a,b,c,lod)=>{
+        const dx=a-x,dy=b-y,dz=c-z,d2=dx*dx+dy*dy+dz*dz;
+        if (d2>=(b<8?streetRange:upperRange)) return false;
+        if (lod==='near' && d2>=closeRange || lod==='far' && d2<closeRange) return false;
+        return dx*v.x+dy*v.y+dz*v.z+18>=sqrt(d2)*cutoff;
       };
-      for (const {batch,data} of nearbyBatches) fillInstances(batch,data,visible);
+      const blockRange=(sqrt(upperRange)+34)**2;
+      const nearBlock=(a,c)=>(a-x)**2+(c-z)**2<=blockRange;
+      for (const {batch,groups} of nearbyBatches) fillInstances(batch,groups,visible,nearBlock);
     }
 
 
@@ -1492,39 +1537,8 @@
       }
     }
 
-    // 场地外围的多层天际线和带有塔尖的地标。
-    for (let i=0; i<245; i++) {
-      const a = random()*PI*2, r = 304+random()*275;
-      const x = sin(a)*r, z = cos(a)*r;
-      if (abs(x)<297 && abs(z)<297) continue;
-      if (z<0 && abs(x)<40) continue;
-      const w=18+random()*20,d=18+random()*23,h=12+random()**2*63,style=Math.floor(random()*5);
-      tower(x,z,w,d,0,h,style,0xbcb5a9);
-      if(i%3!==1) {
-        tower(x,z,w*.83,d*.83,h,12,style,0xc8c1b8);
-        tower(x,z,w*.52,d*.52,h+12,9,style,0xb6aca2);
-      }
-    }
-
-    function landmark(x,z,base) {
-      let y = 0;
-      for (const [w,h] of [[45,base],[36,24],[28,42],[21,15],[16,11],[10,9]]) {
-        tower(x,z,w,w,y,h,1,0xe1d4bd);
-        for (let i=-2; i<=2; i++) {
-          place(trim,x+i*w*.21,y+h/2,z+w/2,.65,h,.75,0xcdc1a9);
-          if (w<=21) place(lit,x+i*w*.21,y+h/2,z+w/2+.4,.28,h,.32,0xffd499);
-        }
-        y+=h;
-      }
-      place(trim,x,y+9,z,2.5,18,2.5,0xa1a1a3,pole);
-      place(trim,x,y+23,z,.6,28,.6,0x514751,pole);
-    }
-    for (let i=-18;i<=18;i++) {
-      const x=i*31;
-      tower(x,-620+38*sin(i),33,31,0,45+17*(1+sin(9.97*i)),2,0xa0adba);
-    }
-    landmark(-24,-365,55);
-    landmark(235,357,63);
+    const backdrop=skyline(T,random);
+    sceneRoot.add(backdrop);
     bootStage = '创建车辆';
     await parkCars({T,place,reflection,addBlock,vehicles,texture});
     bootStage = '创建街区和角色';
@@ -2362,20 +2376,48 @@
     rim.position.set(3,1,-2);
     scene.add(rim);
 
+    // Only the actors attached to the player use the native MSAA pass.
+    // World-space webs, particles and other actors remain in the city pass.
+    hero.traverse(o=>o.layers.set(1));
+    camera.layers.enable(1);
+    let loadTier=constrained?1:0, sampleTime=0, frameCount=0, slow=0, fastWindows=0;
+    let worldRatio=1;
+    function sizeWorld(){
+      const pixels=(high?2100000:920000)*[1,.74,.51,.33][loadTier];
+      worldRatio=min(renderer.getPixelRatio(),high?2:.9,sqrt(pixels/(innerWidth*innerHeight)));
+      atmosphere.resize(innerWidth,innerHeight,worldRatio);
+      detailCell='';
+      structure.cfg.loadTier=high?loadTier:max(1,loadTier);
+    }
+    // Only sustained pressure changes the city target. Recover more slowly
+    // to avoid repeated GPU allocations around a single frame-time spike.
+    function sampleLoad(ms){
+      if(ms<=0||ms>250||document.hidden)return;
+      sampleTime+=ms;
+      frameCount++;
+      if(sampleTime<900)return;
+      const avg=sampleTime/frameCount;
+      sampleTime=frameCount=0;
+      slow=avg>20?slow+1:0;
+      fastWindows=avg<17.4?fastWindows+1:0;
+      if((slow>=2||avg>32)&&loadTier<3)loadTier++;
+      else if(fastWindows>=8&&loadTier>0)loadTier--;
+      else return;
+      slow=fastWindows=0;
+      sizeWorld();
+    }
     let redraw=true;
     function resize() {
       redraw=true;
-      const budget = high ? 2100000 : 850000;
-      const ratio = min(devicePixelRatio, high ? 2 : .82, sqrt(budget / (innerWidth*innerHeight)));
-      renderer.setPixelRatio(ratio);
-      renderer.setSize(innerWidth,innerHeight,false);
+      const budget=constrained?3100000:high?6900000:4200000;
+      const ratio=min(devicePixelRatio||1,2,sqrt(budget/(innerWidth*innerHeight)));
+      renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
       camera.aspect = innerWidth/innerHeight;
       camera.fov = menu ? 31 : 63;
       camera.updateProjectionMatrix();
       resizeSpeedLines();
-      atmosphere?.resize(innerWidth, innerHeight, ratio);
+      sizeWorld();
     }
-    addEventListener('resize', resize);
 
     function updateLight() {
       const st = atmosphere?.getLightState();
@@ -2403,7 +2445,10 @@
       }
     }
     function quality() {
+      loadTier=constrained?1:0;
+      sampleTime=frameCount=slow=fastWindows=0;
       renderer.shadowMap.enabled=high;
+      renderer.shadowMap.needsUpdate=high;
       $('qualityName').textContent=high ? '高画质' : '流畅';
       $('quality').setAttribute('aria-pressed',String(high));
       resize();
@@ -2452,17 +2497,22 @@
       const rDt = clamp((now - lastRenderNow) / 1000, 0, .05);
       lastRenderNow = now;
       atmosphere?.update(rDt, time || now * 0.001, high, menu);
+      backdrop.material.color.copy(scene.fog.color).lerp(hemi.color,.4).multiplyScalar(.35+sun.intensity*.27);
       updateLight();
       updateDetail();
       const collapsing=structure.queue.length>0||structure.dynamic.size>90;
-      if(high&&(menu||shadowTick++%(collapsing?3:2)===0))renderer.shadowMap.needsUpdate=true;
       if (!menu) {
         updateContacts();
         tracker.draw(time, yaw);
       }
-      reflectStreet(high && !menu, atmosphere?.isRain() ? 1 : 0,collapsing);
-      if (atmosphere) atmosphere.renderFrame(high,structure.fx.heat,!reducedMotion.matches && !menu);
-      else renderer.render(scene, camera);
+      const reflected=reflectStreet(high && !menu && loadTier<2, atmosphere.isRain() ? 1 : 0,collapsing||loadTier>0);
+      // Avoid paying for both extra views in the same frame.
+      if(high && (menu || (--shadowTick<=0 && !reflected))){
+        renderer.shadowMap.needsUpdate=true;
+        shadowTick=(collapsing?3:2)+loadTier;
+      }
+      const detail=high && loadTier===0 && renderer.getPixelRatio()<=worldRatio*1.5;
+      atmosphere.renderFrame(high&&loadTier<3,structure.fx.heat,!reducedMotion.matches&&!menu,detail);
       stats();
       redraw = false;
     }
@@ -2498,10 +2548,11 @@
     const models=buildInvaders({T,paint,panels,group,shell,plate,oval,strut,glow,mirror,bake,purple,unlit});
     const crowd=createPedestrians({T,scene,hero,buildings,glowMap});
     bootStage = '加载建筑物理模块';
-    const {createStructure}=await import('./js/structure/system.js?v=3')
+    const {createStructure}=await import('./js/structure/system.js?v=4')
     const {monitor}=await import('./js/structure/debug.js')
     const structure=await createStructure({scene,camera,hero,owners:buildings,ground:0,swap(o,detailed){
       o.detailed=detailed;
+      for(const entry of o.parts)if(entry.detailGroup)entry.detailGroup.moving+=detailed?1:-1;
       if(detailed)return;
       for(const {wall,start,end} of o.walls){
         wall.position.array.set(wall.base.subarray(start*3,end*3),start*3);
@@ -2529,7 +2580,7 @@
       wreckage.reset();crowd.reset();damage.reset();redraw=true
     },false,level=>{high=level>1;quality()})
     bootStage = '初始化战斗场景';
-    if(new URLSearchParams(location.search).has('debug'))window.city={scene,vehicles,hydrants,enemies,structure,damage,hero,camera,renderer,buildings,beam,handCannon,blocked,floorBelow}
+    if(new URLSearchParams(location.search).has('debug'))window.city={scene,vehicles,hydrants,enemies,structure,damage,hero,camera,renderer,buildings,beam,handCannon,blocked,floorBelow,budget:()=>({loadTier,worldRatio})}
     const spawns=[
       [-4,-30],[.5,-26],[3.55,-18],[4,-43],[-4,-51],[17,4],[22,-5],[-15,-4],[-28,2],
       [0,23],[5,34],[-3,42],[40,-5],[46,-23],[-49,-22],[-28,-47],[30,-49],[48,29],[0,-59],[-3,-70]
@@ -3980,8 +4031,14 @@
       const m=vec(r*cos(yaw)-f*sin(yaw),0,-f*cos(yaw)-r*sin(yaw));
       const speed=diving?10:(fly?23:7)*(fast?2:1);
       const p=hero.position;
-      if(fly&&!diving&&fast&&m.lengthSq())damage.ram(chest(),speed*dt+.78,m.clone().normalize())
-      move(p,m.normalize().multiplyScalar(speed*dt),.49);
+      const charging=fly && !diving && fast && m.lengthSq()>0;
+      const oldX=p.x, oldZ=p.z;
+      m.normalize();
+      if(charging)damage.ram(chest(),speed*dt+.78,m);
+      move(p,m.multiplyScalar(speed*dt),.49);
+      // A thin canopy can catch the boots below the chest ray.
+      if(charging && p.x===oldX && p.z===oldZ)
+        damage.ram(vec(p.x,p.y+.001,p.z),speed*dt+.78,m.normalize());
       support=floorBelow(p);
       if(diving) {
         vy=max(-86,vy-130*dt);
@@ -4383,6 +4440,8 @@
     });
 
     let last=performance.now();
+    addEventListener('resize', resize);
+    scene.traverse(o=>{if(o.isLight)o.layers.enable(1)});
     quality();
     showArmor(0);
     bootStage = '预热并渲染首帧';
@@ -4397,6 +4456,7 @@
         if (!redraw && (reducedMotion.matches || now-last<32)) return;
         showArmor(reducedMotion.matches?0:now*.001);
       } else if (active) {
+        sampleLoad(now-last);
         // 慢帧拆成小步，避免高速弹体或飞行角色跨过目标。
         let dt=clamp((now-last)/1000,0,.1);
         while (dt>0 && hp>0) {

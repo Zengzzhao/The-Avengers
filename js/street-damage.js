@@ -225,6 +225,11 @@ function installHydrants({ T, place, addBlock, reflection, hydrants, vehicles })
   }
   const body = T.mergeGeometries(parts),
     section = streetSection(T, body.clone(), material, 76);
+  parts.length = 0;
+  ring(0.49, 0.18, 0.78, red, 8);
+  ring(0.9, 0.17, 0.17, red, 8);
+  add(new T.CylinderGeometry(0.095, 0.095, 0.64, 8).rotateZ(Math.PI / 2).translate(0, 0.55, 0), red);
+  const distant = T.mergeGeometries(parts);
   for (let i = -5; i < 5; i++)
     for (let j = -5; j < 5; j++)
       for (const side of [-1, 1]) {
@@ -246,7 +251,8 @@ function installHydrants({ T, place, addBlock, reflection, hydrants, vehicles })
         };
         hydrants.push(o);
         place(material, x, 0.16, z, 1, 1, 1, 0xffffff, base, 0, null);
-        place(material, x, 0.16, z, 1, 1, 1, 0xffffff, body, (side * Math.PI) / 2, o);
+        place(material, x, 0.16, z, 1, 1, 1, 0xffffff, body, (side * Math.PI) / 2, o).lod = 'near';
+        place(material, x, 0.16, z, 1, 1, 1, 0xffffff, distant, (side * Math.PI) / 2, o).lod = 'far';
         addBlock(o, 0.32, 0.32, 1.25, 0, 0, 0.27);
       }
 }

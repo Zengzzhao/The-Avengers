@@ -41,6 +41,7 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
     dust: 1,
     limit: 160,
     quality: 2,
+    loadTier: 0,
   };
   const fx = effects(scene, camera, cfg);
   const cache = new Map(),
@@ -679,7 +680,7 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
       if (b.result) collapse(b, b.result);
       if (b.dirty && !b.pending) solveNext(b);
     }
-    let budget = 18,
+    let budget = 18 - cfg.loadTier * 4,
       running = 0;
     for (const g of dynamic) {
       if (g.rb.isSleeping()) {
@@ -848,7 +849,8 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
   function update(dt) {
     fx.update(dt);
     fractureBudget = 10;
-    partBudget = 230;
+    // Spread queued releases across frames while keeping the fixed physics step.
+    partBudget = 230 - cfg.loadTier * 45;
     if (!lookup.size && !queue.length) return;
     clock = Math.min(clock + dt, 2 / 60);
     const start = performance.now();
@@ -857,7 +859,7 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
       physicsStep();
       // Keep the remaining step in the accumulator instead of doubling
       // an already expensive contact solve on the same display frame.
-      if (performance.now() - start > 9) break;
+      if (performance.now() - start > 9 - cfg.loadTier) break;
     }
     for (const g of dynamic) if (!g.rb.isSleeping() || !g.rest) syncPose(g, true);
     view.lod(camera);
