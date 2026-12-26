@@ -422,6 +422,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     return '';
   }
   return {preload,begin,defeat,update,hud,reset,canRevive,revive,
+    get danger(){return skill?.radius>0 ? skill : null},
     get locked(){return stun>0 || freeze>0},
     get frozen(){return freeze>0},
     get won(){return state==='won'}

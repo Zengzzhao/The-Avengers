@@ -22,7 +22,27 @@ function prepareArmor({scene}, environment) {
   return {scene,bone};
 }
 
-function attachArmor({model,body,head,torso,arms,legs,group,glow,addJet}) {
+// 手套的中立姿势沿局部 -Y 伸展，大拇指在 +Z 一侧。
+const fingerSpread=[.37,.06,-.19,-.48];
+function curlGlove(wrist,side,curl) {
+  let digit=0;
+  for(const finger of wrist.children) {
+    if(!finger.isBone) continue;
+    if(digit++===0) {
+      finger.rotation.x=.87*curl;
+      finger.rotation.z=.45*side*curl;
+      finger.children[0].rotation.x=.56*curl;
+    } else {
+      // 先收拢绑定姿势中扇形展开的四指，再沿掌面卷曲。
+      finger.rotation.set(fingerSpread[digit-2]*curl,0,side*curl*1.18,'ZXY');
+      const mid=finger.children[0];
+      mid.rotation.z=side*curl*1.28;
+      mid.children[0].rotation.z=side*curl*.92;
+    }
+  }
+}
+
+function attachArmor({T,model,body,head,torso,arms,legs,group,glow,addJet}) {
   const {scene,bone}=model;
   body.add(scene);
   const spine=bone(122), helmet=bone(205);
@@ -37,16 +57,99 @@ function attachArmor({model,body,head,torso,arms,legs,group,glow,addJet}) {
     legs.push({leg:bone(hip),knee:bone(knee),ankle:bone(ankle),heel:-.098,forefoot:.286});
     addJet(bone(ankle),-.128);
   }
+  const combat=createArmorCombatPose(T,body,spine,helmet,arms);
   return {
-    reactor,
-    pose(aim) {
+    reactor, helmet, scene,
+    pose(hands,pitch,cd,viewBlend) {
       spine.rotation.copy(torso.rotation);
       helmet.rotation.copy(head.rotation);
+      const weight=hands ? 1-T.MathUtils.smoothstep(viewBlend,.55,.8) : 0;
       for(let i=0;i<2;i++) {
         const s=i?1:-1;
         const {arm,shoulder,wrist}=arms[i];
         shoulder.rotation.set(arm.rotation.x*.52,0,arm.rotation.z*.65);
-        wrist.rotation.set(aim ? .94 : -.07,aim?-s*1.24:0,0);
+        const h=hands?.[i], other=hands?.[1-i];
+        const lift=h ? h.lift*(1-weight) : 0;
+        wrist.rotation.set(-.07+lift*1.01,-s*lift*1.24,0);
+        const grip=h ? Math.max(h.guard,other.guard,other.draw*.37) : 0;
+        curlGlove(wrist,-s,h ? (.16+.84*grip)*(1-h.draw*(1-h.guard)) : 0);
+      }
+      if(weight>0) combat(hands,pitch,cd,weight);
+    }
+  };
+}
+
+// 只叠加到第三人称骨架。复用命中与开火的时间轴，不修改头盔手套的状态。
+function createArmorCombatPose(T,body,spine,helmet,arms) {
+  const {smoothstep,lerp}=T.MathUtils, half=Math.PI/2;
+  const down=new T.Vector3(0,-1,0);
+  const bind=bone=>new T.Quaternion().setFromUnitVectors(bone.position.clone().normalize(),down);
+  const rest=arms.map(({elbow,wrist})=>[bind(elbow),bind(wrist)]);
+  const frame=new T.Quaternion(), upper=new T.Quaternion(), lower=new T.Quaternion();
+  const glove=new T.Quaternion(), local=new T.Quaternion(), angles=new T.Euler();
+  function segment(out,bend,yaw,roll,offset) {
+    out.setFromEuler(angles.set(-half+bend,yaw,roll,'YZX')).multiply(offset);
+  }
+  function apply({arm,elbow,wrist},amount,turn) {
+    arm.quaternion.slerp(local.multiplyQuaternions(frame,upper),amount);
+    elbow.quaternion.slerp(local.copy(upper).invert().multiply(lower),amount);
+    wrist.quaternion.slerp(local.copy(lower).invert().multiply(glove),turn);
+  }
+  return function pose(hands,pitch,cd,weight) {
+    const a=hands[0], b=hands[1];
+    const guard=Math.max(a.guard,b.guard), reach=Math.max(a.reach,b.reach);
+    const lift=smoothstep(Math.max(a.draw,b.draw),0,1);
+    if(guard+lift<.001) return;
+
+    // 引拳先向出拳侧蓄力，再送肩转胸。掌炮击发后先折肘，肩背稍后吸收后坐。
+    const strike=a.guard>b.guard ? 1 : -1;
+    const fire=smoothstep(a.draw,0,1)-smoothstep(b.draw,0,1);
+    const age=.18-cd;
+    const kick=smoothstep(age,0,.047)*(1-smoothstep(age,.047,.158));
+    const brace=smoothstep(age,.02,.078)*(1-smoothstep(age,.078,.18));
+    const twist=strike*(.91*reach-.23*guard)+fire*(.32-.17*brace);
+    const lean=.16*reach-.055*guard+lift*(.045-.105*brace);
+    const roll=strike*(.09*reach-.07*guard)+fire*(.065-.055*kick);
+    const yaw=weight*(twist-.23*(b.reach-a.reach));
+    spine.rotation.y+=yaw;
+    spine.rotation.x+=weight*lean;
+    spine.rotation.z+=weight*roll;
+    helmet.rotation.y-=yaw*.86;
+    helmet.rotation.x-=weight*lean*.9;
+    helmet.rotation.z-=weight*roll*.85;
+
+    // 在瞄准坐标系里排好上臂、前臂和掌面，再转回各自的父骨骼。
+    // 这样跑步转胯或高速前倾时，抬掌仍然指向准星方向。
+    frame.copy(body.quaternion).multiply(spine.quaternion).invert();
+    frame.multiply(local.setFromEuler(angles.set(-pitch,0,0)));
+    for(let i=0;i<2;i++) {
+      const {arm,elbow,shoulder}=arms[i], s=i?1:-1;
+      const h=hands[i], other=hands[1-i];
+      // 非攻击手收回护住胸侧，开炮时向后摆以平衡躯干。
+      const cover=weight*other.guard, balance=weight*other.draw;
+      arm.rotation.x+=.28*balance-.26*cover;
+      arm.rotation.z+=s*(.24*balance+.18*cover);
+      elbow.rotation.x=lerp(elbow.rotation.x-.29*balance,-1.82,cover);
+      elbow.rotation.z-=s*.42*cover;
+
+      // 快速由开炮切到出拳时，先算尚未完全收回的手，再混入拳击动作。
+      if(h.draw>0) {
+        const fold=1-h.draw, amount=weight*smoothstep(h.draw,0,1);
+        segment(upper,.21+1.18*fold+.49*kick,s*.07,s*(.38+.38*fold),rest[i][0]);
+        segment(lower,-.08-.48*fold-.32*kick,-s*.11,s*.32,rest[i][1]);
+        glove.setFromEuler(angles.set(.09*kick,s*half,Math.PI+s*(.16+.37*fold),'ZYX'));
+        apply(arms[i],amount,weight*smoothstep(h.draw,.22,.94));
+        shoulder.rotation.y=-s*amount*(.17-.11*kick);
+      }
+      if(h.guard>0) {
+        // 两拳分别走直线和略带弧度的交叉路线，拳峰到达时手肘保留小幅弯曲。
+        const hook=i===1 ? .36 : .12;
+        const tuck=1-reach, amount=weight*h.guard;
+        segment(upper,1.77*tuck+.11,s*(.24*tuck-.09),s*(.23+hook*tuck),rest[i][0]);
+        segment(lower,-.57*tuck-.065,-s*(.19+hook*tuck),s*.24,rest[i][1]);
+        glove.setFromEuler(angles.set(-half-.41*tuck,-s*.17,s*(.45+.81*reach),'YZX'));
+        apply(arms[i],amount,amount);
+        shoulder.rotation.y=lerp(shoulder.rotation.y,-s*.33*reach,amount);
       }
     }
   };

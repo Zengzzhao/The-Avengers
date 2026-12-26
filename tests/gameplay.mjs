@@ -60,9 +60,9 @@ try {
     };
     window.pose = city.camera.position.clone();
   });
-  await page.mouse.down();
+  await page.keyboard.down('j');
   await page.waitForFunction(() => city.structure.metrics.collapse > 500, null, { timeout: 3600 });
-  await page.mouse.up();
+  await page.keyboard.up('j');
   const attack = await page.evaluate(() => {
     const b = city.structure.active.get(tower);
     return {

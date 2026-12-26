@@ -49,6 +49,10 @@
     .brand strong { font: italic 1000 24px/.82 "Arial Black", Arial, sans-serif; letter-spacing: .025em }
     .brand small { display: block; margin-top: 5px; font: bold 9px/1 Arial, sans-serif; letter-spacing: .22em }
     .brand span { border-left: 1px solid #e1ecff66; padding: 3px 0 3px 18px; margin-left: 4px; font: bold 13px var(--mono); letter-spacing: .14em }
+    #voiceTest { font: 12px var(--mono); color: var(--ice); padding: 4px 6px; white-space: nowrap }
+    #voiceTest:hover { color: white }
+    #voiceTest:disabled { opacity: .45; cursor: default }
+    @media (max-width:850px) { #voiceTest {display:none} }
     .settings { gap: 10px }
     .settings button {
       background: #06132363;
@@ -293,6 +297,58 @@
       text-shadow: 0 2px 5px #000, 0 0 12px #001221;
       background: radial-gradient(ellipse at center, transparent 54%, #01101e49);
     }
+    #visor {
+      position:absolute; inset:0; color:#b4f7ff; font:600 clamp(11px,1vw,16px) var(--mono);
+      background:radial-gradient(ellipse,transparent 48%,#00263a36 72%,#001424cc);
+      box-shadow:inset 0 0 5vw #0c5c7d57;
+    }
+    .flightTape {
+      position:absolute; top:50%; transform:translateY(-50%); display:grid; gap:.32em;
+      text-align:center; letter-spacing:.11em; padding:.75em .85em; min-width:6em;
+      background:linear-gradient(90deg,transparent,#001c2fc9,transparent);
+    }
+    .flightTape strong { font-size:1.65em; color:white; letter-spacing:.02em; border-block:1px solid #8feaff99 }
+    .flightTape:first-child { left:2.1vw }
+    .flightTape:nth-child(2) { right:2.1vw }
+    #reactorStatus {
+      position:absolute; bottom:2vh; left:50%; transform:translateX(-50%); width:min(24vw,280px);
+      text-align:center; letter-spacing:.09em; background:linear-gradient(90deg,transparent,#011e2fca,transparent);
+      padding:5px 0;
+    }
+    #reactorStatus b { color:white }
+    #weaponState {display:block; margin-top:4px; color:#ffdc99}
+    #jarvis, #pilotStatus {
+      position:absolute; left:50%; transform:translateX(-50%); white-space:nowrap;
+      font-size:clamp(11px,1vw,16px); letter-spacing:.06em; text-align:center;
+      background:linear-gradient(90deg,transparent,#001829d9 12% 88%,transparent);
+      padding:.56em 2.6em; color:#efffff;
+    }
+    #jarvis { bottom:20%; border-block:1px solid #9aefff5e }
+    #jarvis b {color:var(--ice); font:700 .88em var(--mono); letter-spacing:.17em; margin-right:1.1em}
+    #pilotStatus {top:11%; color:#ffda8a}
+    #hud:has(#finale:not([hidden])) #pilotStatus {top:26%}
+    #visor:not([hidden]) ~ #heading { max-width:29vw; font-size:.88em; gap:.4em 1.1em }
+    #visor:not([hidden]) ~ #heading > span:not(#viewHint,.ironOnly) {display:none}
+    #visor:not([hidden]) ~ #skills { width:min(21vw,205px); font-size:.89em; bottom:2.4vh }
+    #visor:not([hidden]) ~ #skills .skill { margin-top:2px; padding:.3em .56em; gap:.5em; background:linear-gradient(90deg,#02162163,#021621db) }
+    #visor:not([hidden]) ~ #skills kbd {font-size:.9em; min-width:2.1em; height:1.8em}
+    #visor:not([hidden]) ~ #stats {width:min(26vw,272px); font-size:.9em; bottom:2.4vh; padding:.7em 1em}
+    #visor:not([hidden]) ~ #stats .telemetry {font-size:.89em}
+    #visor:not([hidden]) ~ #stats .reading {gap:.42em}
+    #visor:not([hidden]) ~ #stats .reading strong {font-size:1.5em}
+    .spidey #viewHint, .spidey .ironOnly { display:none }
+    @media(max-width:900px), (max-height:540px) {
+      #visor:not([hidden]) ~ #skills {width:27vw}
+      #visor:not([hidden]) ~ #stats {width:29vw}
+      #visor:not([hidden]) ~ #stats .telemetry, #visor:not([hidden]) ~ #heading {display:none}
+      #jarvis {bottom:24%; padding:.5em 1em}
+      .flightTape {padding:.4em}
+      #reactorStatus {font-size:10px; bottom:1vh}
+    }
+    @media(max-width:640px) {
+      #visor:not([hidden]) ~ #skills em, #visor:not([hidden]) ~ #stats #healthLabel, #jarvis b {display:none}
+      #reactorStatus {width:32vw}
+    }
     #tracking { pointer-events:none; position:absolute; inset:0; width:100%; height:100% }
     .credit { position:absolute; bottom:9px; right:var(--edge); font:11px var(--mono); color:#d6e8f4bf; letter-spacing:.03em }
     .credit a { color:inherit }
@@ -417,6 +473,14 @@
     </defs>
   </svg>
   <div id="hud" hidden>
+    <div id="visor" hidden>
+      <div class="flightTape">速度<strong id="airspeed">0</strong>KM/H</div>
+      <div class="flightTape">高度<strong id="flightAltitude">0</strong>M</div>
+      <div id="reactorStatus">
+        装甲能量 <b id="suitPower">100%</b>
+        <span id="weaponState">掌心炮就绪</span>
+      </div>
+    </div>
     <canvas id="tracking" aria-label="敌人方位、距离与血量"></canvas>
     <canvas id="speedLines" aria-hidden="true"></canvas>
     <div id="damage"></div>
@@ -432,11 +496,15 @@
       <span id="descendWrap"><span data-key="descend"></span> 下降</span>
       <span><span data-key="dive"></span> <span id="diveHint">速降</span></span>
       <span><span data-key="radar"></span> 雷达</span>
+      <span id="viewHint"><span data-key="view"></span> 切换视角</span>
+      <span class="ironOnly"><span data-key="pilot"></span> 自动战斗</span>
       <span>T 天气</span>
-      <span>1/2/Tab 换人</span>
+      <span>1 / 2 / Tab 换人</span>
       <span><span data-key="sound"></span> <span id="muteHint">静音</span></span>
       <span>Esc 暂停</span>
     </div>
+    <div id="pilotStatus" hidden><b>贾维斯</b>　<span id="pilotMode">接管中</span>　<span data-key="pilot"></span> 退出</div>
+    <div id="jarvis" hidden role="status"><b>J.A.R.V.I.S.</b><span id="jarvisLine"></span></div>
     <div id="combo"><strong id="comboNum">×2</strong><small>COMBO</small></div>
     <section id="finale" hidden>
       <header><strong>灭霸　<span id="titanPhase">I</span></strong><span id="stones"></span><span id="titanHp"></span></header>
@@ -462,7 +530,9 @@
     <div id="skills">
       <div class="skill">
         <kbd aria-label="鼠标左键"><svg width="18" height="20"><use href="#mouse"/></svg></kbd>
-        <span id="handLabel">手心炮</span> <em id="handHint">左键</em>
+        <span id="handLabel">装甲拳击</span> <em id="handHint">左键</em>
+      </div>
+      <div class="skill ironOnly"><kbd data-key="palm"></kbd><span>掌心炮</span><em id="palmHint">就绪</em>
       </div>
       <div class="skill" id="beam"><kbd data-key="beam"></kbd><span id="beamLabel">胸口炮</span> <em>就绪</em><div class="charge"><i></i></div></div>
       <div class="skill" id="missile"><kbd data-key="missile"></kbd><span id="missileLabel">追踪导弹</span> <em>就绪</em><div class="charge"><i></i></div></div>
@@ -475,6 +545,7 @@
         <svg viewBox="0 0 48 44" id="brandIcon"><use href="#reactor"/></svg>
         <strong id="brandName">STARK<small>INDUSTRIES</small></strong>
         <span id="brandAI">J.A.R.V.I.S.</span>
+        <button id="voiceTest" class="ironOnly" disabled>▶ 试听</button>
       </div>
       <div class="settings">
         <button id="keySettings" aria-haspopup="dialog" aria-controls="keyDialog">按键设置</button>
@@ -544,9 +615,13 @@
     <footer class="help" id="helpIron">
       <span class="control"><span class="keys"><kbd data-key="forward"></kbd><kbd data-key="left"></kbd><kbd data-key="back"></kbd><kbd data-key="right"></kbd></span>移动</span>
       <span class="control"><kbd data-key="jump"></kbd>跳跃 / 长按飞行</span>
-      <span class="control"><svg width="22" height="26"><use href="#mouse"/></svg>瞄准 / 左键手心炮</span>
+      <span class="control"><svg width="22" height="26"><use href="#mouse"/></svg>瞄准 / 左键挥拳</span>
+      <span class="control"><kbd data-key="palm"></kbd>掌心炮</span>
+      <span class="control"><kbd data-key="pilot"></kbd>自动战斗</span>
       <span class="control"><kbd data-key="beam"></kbd>胸口炮</span>
       <span class="control"><kbd data-key="missile"></kbd>追踪导弹</span>
+      <span class="control"><kbd data-key="view">C</kbd>：切换视角</span>
+      <span class="control"><kbd>1 / 2 / Tab</kbd>换人</span>
       <span class="control"><kbd>T</kbd>切天气</span>
     </footer>
     <footer class="help" id="helpSpider" hidden>
@@ -558,6 +633,7 @@
       <span class="control"><kbd>J</kbd>牵引飞踹</span>
       <span class="control"><kbd>K</kbd>蛛丝风暴</span>
       <span class="control"><kbd>L</kbd>钢铁蜘蛛</span>
+      <span class="control"><kbd>1 / 2 / Tab</kbd>换人</span>
       <span class="control"><kbd>T</kbd>切天气</span>
     </footer>
     <div class="credit" id="credit" hidden>
@@ -570,7 +646,7 @@
   </main>
   <dialog id="keyDialog" aria-labelledby="keyTitle" aria-describedby="keyHelp">
     <h2 id="keyTitle">按键设置</h2>
-    <p id="keyHelp">选择操作后按下新键，立即生效。按 Esc 取消改键。<br>鼠标瞄准、左键手心炮和 Esc 暂停保持固定。</p>
+    <p id="keyHelp">选择操作后按下新键，立即生效。按 Esc 取消改键。<br>鼠标瞄准、左键挥拳或发射蛛丝和 Esc 暂停保持固定。</p>
     <div id="keyList"></div>
     <div id="keyStatus" role="status"></div>
     <footer>
@@ -593,8 +669,14 @@
   <script src="./js/audio.js"></script>
   <script src="./js/controls.js"></script>
   <script src="./js/armor.js"></script>
+  <script src="./js/helmet-voice.js"></script>
+  <script src="./js/flight-assist.js"></script>
+  <script src="./js/iron-combat.js"></script>
+  <script src="./js/missile-lock.js"></script>
+  <script src="./js/iron-view.js"></script>
   <script src="./js/spiderman.js?v=8"></script>
   <script src="./js/atmosphere.js?v=4"></script>
+  <script src="./js/helmet-hud.js"></script>
   <script src="./js/tracking.js"></script>
   <script src="./js/sedan.js?v=3"></script>
   <script src="./js/street-damage.js?v=3"></script>
@@ -622,8 +704,13 @@
     const controls = createControls($);
     const T = window.THREE;
     const audio = createCombatAudio();
+    const helmetVoice=createHelmetVoice(audio,$('voiceTest'));
+    $('voiceTest').disabled=false;
+    let assist;
     $('sound').onclick=()=>{
       const muted=audio.toggle();
+      $('voiceTest').disabled=muted;
+      if(muted) helmetVoice.stop();
       $('sound').textContent=muted?'声音 关':'声音 开';
       $('sound').setAttribute('aria-pressed',String(!muted));
       $('muteHint').textContent=muted?'开声':'静音';
@@ -2070,21 +2157,13 @@
       addJet(ankle,-.126);
     }
     function addJet(parent,y) {
-      const plume=group(parent,0,y,0);
-      const flame=new T.ConeGeometry(1,1,12);
-      const aura=new T.MeshBasicMaterial({color:0x48cfff,transparent:true,opacity:.56,depthWrite:false,blending:T.AdditiveBlending});
-      scaled(plume,flame,aura,0,-.53,0,.113,1.06,.113).rotation.x=PI;
-      scaled(plume,flame,white,0,-.27,0,.073,.54,.073).rotation.x=PI;
-      glow(plume,0x24baff,0,-.26,0,.71,1.91,1);
-      glow(plume,0x89edff,0,-.068,0,.58,.42,.8);
-      jets.push(plume);
-      plume.visible=false;
+      jets.push(createBootJet(T,parent,y,glow));
     }
     const [armorAsset, spideyAsset, mxAnimsAsset] = await Promise.all([armorFile, spideyFile, mxAnimsFile]);
     let suit=null;
     if(armorAsset) {
       const model=prepareArmor(armorAsset,reflection);
-      suit=attachArmor({model,body,head,torso,arms,legs,group,glow,addJet});
+      suit=attachArmor({T,model,body,head,torso,arms,legs,group,glow,addJet});
       $('credit').hidden=false;
     } else {
       helmet();
@@ -2413,7 +2492,7 @@
       const ratio=min(devicePixelRatio||1,2,sqrt(budget/(innerWidth*innerHeight)));
       renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
       camera.aspect = innerWidth/innerHeight;
-      camera.fov = menu ? 31 : 63;
+      camera.fov = menu ? 31 : curCamFov;
       camera.updateProjectionMatrix();
       resizeSpeedLines();
       sizeWorld();
@@ -2503,7 +2582,11 @@
       const collapsing=structure.queue.length>0||structure.dynamic.size>90;
       if (!menu) {
         updateContacts();
-        tracker.draw(time, yaw);
+        tracker.draw(time,yaw,salvo.active ? null : lock,lockedPoint,ironView.visible ? {
+          pitch,blend:ironView.blend,speed:ironView.speed*3.6,altitude:hero.position.y,
+          power:armorPower(),charge:max(strikes.hands[0].charge,strikes.hands[1].charge),
+          damage:damageFlash,locked:!!lock,auto:assist.active
+        } : null,salvo);
       }
       const reflected=reflectStreet(high && !menu && loadTier<2, atmosphere.isRain() ? 1 : 0,collapsing||loadTier>0);
       // Avoid paying for both extra views in the same frame.
@@ -2575,12 +2658,17 @@
       T,scene,inArea,nearby,curb,impact,audio,hero,texture,
       refresh:()=>{detailCell=''}
     });
+    const ironView=createIronView({T,camera,hero,body,head,suit,scene,arms,glow,structure,inArea,
+      reducedMotion,visor:$('visor')});
+    const strikes=createIronAttacks(T,audio);
+    assist=createFlightAssist({T,hero,camera,enemies,shots,damage,blocked,targetOf:e=>targetOf(e),audio,helmetVoice,$});
+    let lock=null;
     const stats=monitor(structure,renderer,()=>{
       if(nearby(hero.position).some(b=>b.owner.detailed&&b.box.containsPoint(hero.position)))hero.position.set(0,0,0)
       wreckage.reset();crowd.reset();damage.reset();redraw=true
     },false,level=>{high=level>1;quality()})
     bootStage = '初始化战斗场景';
-    if(new URLSearchParams(location.search).has('debug'))window.city={scene,vehicles,hydrants,enemies,structure,damage,hero,camera,renderer,buildings,beam,handCannon,blocked,floorBelow,budget:()=>({loadTier,worldRatio})}
+    if(new URLSearchParams(location.search).has('debug'))window.city={scene,shots,vehicles,hydrants,enemies,structure,damage,hero,camera,renderer,buildings,beam,handCannon,blocked,floorBelow,budget:()=>({loadTier,worldRatio})}
     const spawns=[
       [-4,-30],[.5,-26],[3.55,-18],[4,-43],[-4,-51],[17,4],[22,-5],[-15,-4],[-28,2],
       [0,23],[5,34],[-3,42],[40,-5],[46,-23],[-49,-22],[-28,-47],[30,-49],[48,29],[0,-59],[-3,-70]
@@ -2651,8 +2739,14 @@
       $('boostHint').textContent = sp ? '闪避/冲刺' : '加速';
       $('descendWrap').hidden = sp;
       $('diveHint').textContent = sp ? '飞跃/弹射' : '速降';
-      $('handLabel').textContent = sp ? '蛛丝连射' : '手心炮';
+      $('handLabel').textContent = sp ? '蛛丝连射' : '装甲拳击';
       $('beamLabel').textContent = sp ? '牵引飞踹' : '胸口炮';
+      // 蜘蛛侠保留 J/K/L 的独立技能布局。
+      for(const [id,key] of [['beam','J'],['missile','K']]) {
+        const badge=$(id).querySelector('kbd');
+        if(sp) { delete badge.dataset.key; badge.textContent=key; }
+        else {badge.dataset.key=id; badge.textContent=controls.label(id);}
+      }
       $('missileLabel').textContent = sp ? '蛛丝风暴' : '追踪导弹';
       $('overdrive').hidden = !sp;
       $('cross').setAttribute('stroke', sp ? '#ffd4d8' : '#c3f7ff');
@@ -2661,6 +2755,13 @@
       if (menu) $('action').textContent = sp ? '出击纽约' : '启动装甲';
       document.querySelectorAll('.hero-tab').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.hero === type)));
       if (changed) {
+        ironView.reset();
+        strikes.reset();
+        assist.reset();
+        salvo.reset();
+        handCd=0;
+        firing=false;
+        lock=null;
         camSpringReady = false; camBank = 0; fovPunch = 0; speedLineAlpha = 0;
         speedCanvas.style.opacity = '0';
       }
@@ -2696,7 +2797,13 @@
     }
     const chest = () => hero.position.clone().add(vec(0,1.65,0));
     const emitter = () => suit ? suit.reactor.getWorldPosition(vec()) : chest();
-    const targetOf = enemy => enemy.g.position.clone().add(vec(0,enemy.final ? 2.2 : enemy.boss ? 0 : enemy.air ? .82 : 1.19,0));
+    function targetPosition(enemy,out) {
+      out.copy(enemy.g.position);
+      out.y+=enemy.final ? 2.2 : enemy.boss ? 0 : enemy.air ? .82 : 1.19;
+      return out;
+    }
+    const targetOf = enemy => targetPosition(enemy,vec());
+    const salvo=createMissileLock({T,camera,enemies,chest,targetPosition,damage,audio,launch:launchRocket});
     // 巨兽各段用独立命中球，共享生命值。
     function targets(e) {
       if(e.final)return [targetOf(e),e.g.position.clone().add(vec(0,3.44,0)),e.g.position.clone().add(vec(0,.96,0))];
@@ -2708,18 +2815,50 @@
       return structure.blocked(p,margin,margin>.3)||nearby(p).some(b => !b.owner.detailed && abs(p.x-b.x)<b.w+margin && abs(p.z-b.z)<b.d+margin && p.y+(margin>.3?1.84:margin)>=b.bottom && p.y<b.h-.001);
     }
 
-    // 从屏幕准星选取瞄准点，再由实际炮口发射，避免肩后视角造成的近距离偏差。
-    function aim(origin) {
-      const view=direction(), ray=new T.Ray(camera.position,view);
-      let distance=damage.trace(camera.position,view,100)?.distance??100;
+    // 锁定、准星和炮口校正共用实际屏幕中心射线，切换中也不改变控制方向。
+    const sight=new T.Ray(), sightPoint=vec(), lockedPoint=vec(), singleTarget=[vec()];
+    const hitRadiusSq=e=>e.final?1.85:e.boss?9:e.air?2.6:1.32;
+    function updateSight() {
+      sight.origin.copy(camera.position);
+      camera.getWorldDirection(sight.direction);
+      // 肩后镜头与玩家之间的敌人不能让炮口反向射击。
+      const minDepth=max(.2,sightPoint.subVectors(hero.position,sight.origin).dot(sight.direction)+1.65*sight.direction.y);
+      let distance=100;
+      lock=null;
       for (const e of enemies) {
         if (e.hp<=0) continue;
-        for(const target of targets(e)) {
-          const depth=target.clone().sub(camera.position).dot(view);
-          if(depth>3 && depth<distance && ray.distanceSqToPoint(target)<(e.boss?8:2.1)) distance=depth;
+        if (!e.final && !e.boss) targetPosition(e,singleTarget[0]);
+        for (const target of e.final || e.boss ? targets(e) : singleTarget) {
+          const depth=sightPoint.subVectors(target,sight.origin).dot(sight.direction);
+          if (depth<=minDepth || depth>=distance || sight.distanceSqToPoint(target)>=hitRadiusSq(e)) continue;
+          distance=depth;
+          lockedPoint.copy(target);
+          lock=e;
         }
       }
-      return ray.at(distance,vec()).sub(origin).normalize();
+      if (lock) {
+        const line=sightPoint.subVectors(lockedPoint,sight.origin);
+        const length=line.length();
+        if (damage.trace(sight.origin,line.normalize(),length) || damage.trace(sight.origin,sight.direction,distance)) lock=null;
+      }
+    }
+    function aim(origin) {
+      if (isSpidey()) {
+        const view=direction(), ray=new T.Ray(camera.position,view);
+        let distance=damage.trace(camera.position,view,100)?.distance??100;
+        for (const e of enemies) {
+          if (e.hp<=0) continue;
+          for(const target of targets(e)) {
+            const depth=target.clone().sub(camera.position).dot(view);
+            if(depth>3 && depth<distance && ray.distanceSqToPoint(target)<(e.boss?8:2.1)) distance=depth;
+          }
+        }
+        return ray.at(distance,vec()).sub(origin).normalize();
+      }
+      const point=lock?.hp>0 ? lockedPoint.clone() :
+        sight.at(damage.trace(sight.origin,sight.direction,100)?.distance??100,vec());
+      point.sub(origin);
+      return point.dot(sight.direction)>0 ? point.normalize() : sight.direction.clone();
     }
 
     // 固定容量的火花与尾焰缓冲，不给每次命中分配独立的几何体和材质。
@@ -2774,6 +2913,7 @@
           scene.remove(e.o);
           effects.splice(i,1);
         } else {
+          if(e.side!==undefined && !isSpidey()) ironView.muzzle(e.side,e.o.position);
           const k=e.life/e.duration;
           e.o.scale.set(e.width*k,e.height*k,1);
         }
@@ -2812,7 +2952,9 @@
         }
         beamGroup.position.copy(emitter());
         const t=max(0,beamTime/.35), w=sqrt(t)*(1+.1*sin(64*time));
-        beamGroup.scale.set(w,w,beamLength/80);
+        const radius=w*lerp(1,.58,ironView.blend);
+        beamGlow.scale.setScalar(lerp(4.3,1.2,ironView.blend));
+        beamGroup.scale.set(radius,radius,beamLength/80);
         pulseRings.forEach((o,i)=>{
           const progress=(1-t+i*.19)%1;
           o.position.z=progress*42;
@@ -2821,9 +2963,9 @@
       }
     }
 
-    function flash(p,color,width,duration,height=width) {
+    function flash(p,color,width,duration,height=width,side) {
       const o=glow(scene,color,p.x,p.y,p.z,width,height,1);
-      effects.push({o,width,height,duration,life:duration});
+      effects.push({o,width,height,duration,life:duration,side});
     }
     function impact(p,big=false,isWeb=false) {
       if (isWeb) {
@@ -2883,7 +3025,7 @@
     }
     const ring=new T.TorusGeometry(1,.024,6,32);
     const pulseRings=Array.from({length:4},()=>mesh(beamGroup,ring,cyan));
-    glow(beamGroup,0x49dfff,0,0,.4,4.3,4.3,1);
+    const beamGlow=glow(beamGroup,0x49dfff,0,0,.4,4.3,4.3,1);
 
     let beamLength=80;
     function beam() {
@@ -2896,7 +3038,7 @@
       beamGroup.quaternion.setFromUnitVectors(forward,d);
       beamGroup.visible=true;
       beamTime=.35;
-      flash(p,0x65eaff,7,.28,2.8);
+      flash(p,0x65eaff,lerp(7,1.25,ironView.blend),.28,lerp(2.8,.6,ironView.blend));
       const surface=damage.trace(p,d,80);
       beamLength=surface?.distance??80;
       for(const e of enemies) {
@@ -2914,10 +3056,17 @@
 
     const rocketTip=new T.ConeGeometry(.1,.32,10);
     function projectile(kind) {
+      if(kind==='hand') return createRepulsor(T,glow);
       const g=new T.Group();
       if (kind==='missile') {
+        g.name='GuidedMissile';
         toFront(cylinder(g,alloy,0,0,0,.095,.58));
         toFront(mesh(g,rocketTip,red,0,0,.44));
+        for(let i=0;i<4;i++) {
+          const a=i*PI/2;
+          const fin=mesh(g,new T.BoxGeometry(.018,.13,.2),alloy,.126*sin(a),.126*cos(a),-.18);
+          fin.rotation.z=-a;
+        }
         oval(g,white,0,0,-.42,.074,.074,.24);
         glow(g,0xff952f,0,0,-.52,1.83,1.83,1);
       } else if (kind==='web' || kind==='webHoming') {
@@ -2926,11 +3075,9 @@
         oval(g, m, 0, 0, 0, kind==='webHoming'?.16:.11, kind==='webHoming'?.16:.11, kind==='webHoming'?.75:.48);
         glow(g, color, 0, 0, 0, kind==='webHoming'?2.3:1.45, kind==='webHoming'?2.3:1.45, .92);
       } else {
-        const hostile=kind==='enemy';
-        const color=hostile?0xcf42ff:0x33d9ff;
-        oval(g,hostile?purple:white,0,0,0,.098,.098,hostile?.25:.63);
-        glow(g,color,0,0,0,1.5,1.5,.99);
-        glow(g,color,0,0,-.14,1.65,.39,.93);
+        oval(g,purple,0,0,0,.098,.098,.25);
+        glow(g,0xcf42ff,0,0,0,1.5,1.5,.99);
+        glow(g,0xcf42ff,0,0,-.14,1.65,.39,.93);
       }
       return g;
     }
@@ -2939,12 +3086,13 @@
       web:projectile('web'),webHoming:projectile('webHoming')
     };
     const pools = {hand:[],enemy:[],missile:[],web:[],webHoming:[]};
-    function shoot(kind,p,v,target,dmg) {
+    function shoot(kind,p,v,target,dmg,side) {
       const o=pools[kind].pop() || ammo[kind].clone();
       o.position.copy(p);
       scene.add(o);
       const trail=(kind==='missile'||kind==='webHoming')?Array.from({length:trailLength},()=>p.clone()):null;
-      shots.push({o,v,kind,target,trail,life:5,age:0,dmg});
+      const pulse=kind==='hand' ? o.getObjectByName('RepulsorPulse') : null;
+      shots.push({o,v,kind,target,trail,pulse,life:5,age:0,dmg,side});
     }
     function releaseShot(i) {
       const {o,kind}=shots[i];
@@ -2952,7 +3100,28 @@
       pools[kind].push(o);
       shots.splice(i,1);
     }
-    function handCannon() {
+    // 拳击只在拳头伸到最远的一刻判定一次，取前方扇区内未被墙体挡住的最近目标。
+    function punchHit() {
+      interruptRepair();
+      const from=chest(), dir=direction();
+      let victim=null, point=null, best=Infinity;
+      for(const enemy of enemies) {
+        if(enemy.hp<=0) continue;
+        for(const center of targets(enemy)) {
+          const line=center.clone().sub(from), d=line.length();
+          if(d>best || d>(enemy.boss ? 4.7 : 3.05) || line.normalize().dot(dir)<.58) continue;
+          if(damage.trace(from,line,d)) continue;
+          victim=enemy; best=d; point=center;
+        }
+      }
+      if(!victim) return;
+      hit(victim,48,dir);
+      hitstop=.042;
+      audio.play('punch');
+      flash(point,0xffad32,3,.13,.48);
+      for(let i=0;i<14;i++) spark(point,vec(random()-.5,random()-.25,random()-.5).multiplyScalar(13),.18,.028,0xffce78,6);
+    }
+    function handCannon(side=0) {
       interruptRepair();
       if (isSpidey()) {
         const charged = chargeShotTime > 0 || overdriveTime > 0;
@@ -2971,10 +3140,16 @@
       }
       audio.play('shot');
       handCd=.18;
-      armSide=1-armSide;
-      const p=arms[armSide].palm.getWorldPosition(vec());
-      flash(p,0x55eaff,1.76,.12);
-      shoot('hand',p,aim(p).multiplyScalar(95));
+      const p=ironView.muzzle(side,vec());
+      // 贴墙时从障碍前方发射，避免伸出的手掌越过薄墙。
+      const base=chest(), reach=p.clone().sub(base);
+      const wall=damage.trace(base,reach.clone().normalize(),reach.length());
+      if (wall) p.copy(base).addScaledVector(reach.normalize(),max(0,wall.distance-.04));
+      const size=lerp(1.24,.32,ironView.blend);
+      const socket=wall?undefined:side;
+      flash(p,0xffc157,size,.08,size,socket);
+      flash(p,0xffe297,lerp(2.2,.65,ironView.blend),.08,.047,socket);
+      shoot('hand',p,aim(p).multiplyScalar(95),null,25,socket);
     }
     function triggerWebWave(center, radius=18, dmg=55, webDur=3.5) {
       webWaveTime = .78;
@@ -3351,22 +3526,32 @@
       return true;
     }
     function missile() {
-      interruptRepair();
-      if (isSpidey()) { webBlossom(); return; }
-      audio.play('missile');
-      missileCd=MISSILE_DELAY;
-      const center=hero.position;
-      const nearest=enemies.filter(e=>e.hp>0)
-        .sort((a,b)=>a.g.position.distanceToSquared(center)-b.g.position.distanceToSquared(center)).slice(0,5);
-      if(!nearest.length) shoot('missile',chest(),aim(chest()).multiplyScalar(45),null);
-      const right=vec(cos(yaw),0,-sin(yaw));
-      nearest.forEach((e,i)=>{
-        const p=chest().addScaledVector(right,(i-2)*.19);
-        const v=vec(0,20,0).addScaledVector(right,(i-2)*5.8);
-        shoot('missile',p,v,e);
-      });
+      if (isSpidey()) { interruptRepair(); webBlossom(); return; }
+      if(missileCd<=0) salvo.begin(lock);
     }
-
+    function launchRocket(enemy,index) {
+      if(!index) {
+        interruptRepair();
+        missileCd=MISSILE_DELAY;
+        audio.play('missile');
+      }
+      // 两肩交替出舱。先沿视线冲出头盔两侧，再平滑转入制导。
+      const side=(index%2 ? -1 : 1);
+      const right=vec(1,0,0).applyQuaternion(camera.quaternion);
+      const upAxis=vec(0,1,0).applyQuaternion(camera.quaternion);
+      const base=chest(), p=base.clone().addScaledVector(right,.48*side).addScaledVector(upAxis,.23);
+      const first=camera.position.clone().addScaledVector(sight.direction,.92)
+        .addScaledVector(right,.72*side).addScaledVector(upAxis,-.28);
+      p.lerp(first,ironView.blend);
+      const ray=p.clone().sub(base);
+      const wall=damage.trace(base,ray.clone().normalize(),ray.length());
+      if(wall) p.copy(base).addScaledVector(ray.normalize(),max(0,wall.distance-.04));
+      const v=sight.direction.clone().multiplyScalar(54)
+        .addScaledVector(right,side*(8+index)).addScaledVector(upAxis,7+index);
+      if(p.distanceToSquared(targetOf(enemy))<64) v.copy(targetOf(enemy)).sub(p).normalize().multiplyScalar(49);
+      flash(p,0xffbc65,.55,.09,.19);
+      shoot('missile',p,v,enemy);
+    }
 
     // 一次绘制所有导弹和追踪蛛丝的发光尾迹。每条带状网格始终面向相机。
     const trailLength=16, trailCount=10, trailVertices=trailLength*2;
@@ -3446,12 +3631,33 @@
       damageFlash = isSpidey() ? .42 : .72;
       const side=incoming.x*cos(yaw)-incoming.z*sin(yaw);
       $('damage').style.setProperty('--impact',side>.2?'0% 50%':side<-.2?'100% 50%':'50% 0%');
+      if(!isSpidey() && ironView.first && hp>0) assist.damageAlert(hp,side);
       audio.play('hurt');
       return lost;
     }
     // 击杀可能发生在逆序遍历弹池期间，延迟到各自更新时再回收敌弹。
     function clearHostiles() {
       for(const s of shots)if(s.kind==='enemy')s.life=0;
+    }
+    // 实体弹丸沿开火瞬间的射线飞行。尾迹在弹丸局部坐标中单独朝向本帧的手掌。
+    const pulseAxis=vec(), pulseOrigin=vec(), inverseBolt=new T.Quaternion();
+    function alignPulse(s) {
+      const pulse=s.pulse;
+      pulse.visible=s.age<.166 && !isSpidey();
+      if(!pulse.visible) return;
+      if(s.side!==undefined) {
+        ironView.muzzle(s.side,pulseOrigin);
+        pulseAxis.subVectors(s.o.position,pulseOrigin);
+      } else pulseAxis.copy(s.v).multiplyScalar(s.age);
+      const length=pulseAxis.length();
+      if(length<.01 || pulseAxis.dot(s.v)<=0 || pulseAxis.dot(sight.direction)<=0) {
+        pulse.visible=false;
+        return;
+      }
+      pulseAxis.divideScalar(length).applyQuaternion(inverseBolt.copy(s.o.quaternion).invert());
+      pulse.quaternion.setFromUnitVectors(forward,pulseAxis);
+      const radius=.052*(1-T.MathUtils.smoothstep(s.age,.078,.166));
+      pulse.scale.set(radius,radius,length);
     }
     function updateShots(dt) {
       const player=chest();
@@ -3469,6 +3675,7 @@
         p.addScaledVector(s.v,dt);
         path.end.copy(p);
         s.o.quaternion.setFromUnitVectors(forward,sparkAxis.copy(s.v).normalize());
+        if(s.pulse) alignPulse(s);
         const surface=damage.trace(path.start,s.v.clone().normalize(),path.distance());
         if (surface) path.end.copy(surface.p);
         if (s.kind==='enemy') {
@@ -3485,7 +3692,7 @@
             for (const target of targets(e)) {
               const t=path.closestPointToPointParameter(target,true);
               if(t>=first || surface && t>=1) continue;
-              if(path.at(t,closest).distanceToSquared(target)<(e.final?1.85:e.boss?9:e.air?2.6:1.32)) {
+              if(path.at(t,closest).distanceToSquared(target)<hitRadiusSq(e)) {
                 victim=e;
                 first=t;
               }
@@ -3494,6 +3701,11 @@
           if(victim) {
             const isWebShot = s.kind==='web' || s.kind==='webHoming';
             const dmg = s.dmg ?? (s.kind==='missile'?80:25);
+            if(s.kind==='hand') {
+              const contact=path.at(first,vec());
+              flash(contact,0xffbc45,3,.115,.25);
+              for(let j=0;j<10;j++) spark(contact,vec(random()-.5,random()-.3,random()-.5).multiplyScalar(15),.18,.019,0xffcc73,7);
+            }
             hit(victim,dmg,s.v,false,isWebShot ? (s.kind==='webHoming'?3.2:2.2) : 0);
             s.life=0;
           }
@@ -3590,6 +3802,8 @@
     });
 
     const gait=createGroundGait(T,body,legs);
+    // 步态阻尼只跟踪基础姿势，避免上帧的格斗关节偏转累加到下一帧。
+    const armMotion=arms.map(()=>({swing:0,spread:0,bend:0}));
     let curbLift=0;
     function animateArmor(dt,moving,fast) {
       hero.rotation.y=PI+yaw;
@@ -3612,7 +3826,8 @@
       torso.rotation.y=lerp(.095,.15,run)*cycle-body.rotation.y;
       head.rotation.y=-.095*cycle;
       torso.rotation.x=.008*sin(time*3);
-      const aimArms=firing || handCd>.035;
+      const [right,left]=strikes.hands;
+      torso.rotation.y+=.23*(left.reach-right.reach);
       for (let i=0;i<2;i++) {
         const s=sides[i], {leg,knee,ankle}=legs[i], {arm,elbow}=arms[i];
         const swing=cycle*s;
@@ -3620,19 +3835,27 @@
           leg.rotation.x=damp(leg.rotation.x,fly ? .12+i*.16 : 0,18,dt);
           leg.rotation.z=damp(leg.rotation.z,s*(fly?.12:.061),18,dt);
           knee.rotation.x=damp(knee.rotation.x,fly ? .25+i*.19 : 0,18,dt);
-          ankle.rotation.set(damp(ankle.rotation.x,fly?.46:0,18,dt),0,0);
+          // 补偿膝角和机身前倾，使两只喷口都朝向下后方。
+          const thrustAngle=moving ? .34-pitch*.23 : .12;
+          const anklePitch=fly ? thrustAngle-leg.rotation.x-knee.rotation.x : 0;
+          ankle.rotation.set(damp(ankle.rotation.x,anklePitch,18,dt),0,0);
         }
-        const spread=suit ? (aimArms ? -.31 : fly ? .16 : -.13) : (aimArms ? .045 : fly ? .45 : .18);
-        arm.rotation.z=damp(arm.rotation.z,s*spread,18,dt);
+        const h=strikes.hands[i], raised=max(h.reach,suit ? h.draw : h.lift);
+        const restSpread=suit ? (fly ? .16 : -.13) : (fly ? .45 : .18);
+        const spread=lerp(restSpread,suit ? -.31 : .045,raised);
+        const base=armMotion[i];
+        base.spread=damp(base.spread,s*spread,23,dt);
         const swingAngle=.06+motion*lerp(.08,.32,run)+lerp(.35,.72,run)*swing;
         const elbowAngle=-.27-motion*lerp(.17,1.04,run)+lerp(.14,.21,run)*swing;
-        const angle=aimArms ? -PI/2-pitch-body.rotation.x : fly ? .37 : swingAngle;
-        arm.rotation.x=damp(arm.rotation.x,angle,aimArms?36:32,dt);
-        elbow.rotation.x=damp(elbow.rotation.x,aimArms?0:fly?-.07:elbowAngle,25,dt);
+        const angle=lerp((fly ? .37 : swingAngle)+.28*h.guard,-PI/2-pitch-body.rotation.x,raised);
+        base.swing=damp(base.swing,angle,raised ? 48 : 32,dt);
+        base.bend=damp(base.bend,lerp((fly ? -.07 : elbowAngle)-h.guard,0,raised),40,dt);
+        arm.rotation.set(base.swing,0,base.spread);
+        elbow.rotation.set(base.bend,0,0);
         jets[i].visible=fly && !diving;
-        jets[i].scale.y=(fast?1.62:1)*(.9+sin(time*58+i)*.098);
+        if (jets[i].visible) jets[i].throttle(time,T.MathUtils.smoothstep(ironView.speed,10,46),i);
       }
-      suit?.pose(aimArms);
+      suit?.pose(strikes.hands,pitch,handCd,ironView.blend);
       contact.visible=hero.position.y-support<7;
       contact.position.set(hero.position.x,max(curbHeight,support)+.018,hero.position.z);
       armorShadow.opacity=.82*max(0,1-(hero.position.y-support)/7);
@@ -4019,13 +4242,18 @@
       if (isSpidey()) { updateSpideyPlayer(dt); return; }
       const wasAirborne=fly || hero.position.y>support+.01;
       const oldY=hero.position.y;
-      const climbing=!diving && controls.held('jump');
+      const auto=assist.active && assist.steer(dt,yaw,pitch,support,finale.danger);
+      if(auto) {
+        yaw=auto.yaw; pitch=auto.pitch;
+        fly=true; diving=false; vy=0;
+      }
+      const climbing=!auto && !diving && controls.held('jump');
       if (climbing) {
         hold+=dt;
         if (hold>.35) fly=true;
       }
-      const fast=controls.held('boost');
-      const down=controls.held('descend');
+      const fast=!auto && controls.held('boost');
+      const down=!auto && controls.held('descend');
       const f=Number(controls.held('forward'))-Number(controls.held('back'));
       const r=Number(controls.held('right'))-Number(controls.held('left'));
       const m=vec(r*cos(yaw)-f*sin(yaw),0,-f*cos(yaw)-r*sin(yaw));
@@ -4034,8 +4262,12 @@
       const charging=fly && !diving && fast && m.lengthSq()>0;
       const oldX=p.x, oldZ=p.z;
       m.normalize();
+      // 两种视角共用飞行向量。水平附近留出死区，上升/下降键优先。
+      const elevation=fly && !diving && !climbing && !down && f
+        ? Math.sign(pitch)*max(0,abs(pitch)-.06) : 0;
+      const climbSpeed=sin(elevation)*speed*f/Math.max(1,Math.hypot(f,r));
       if(charging)damage.ram(chest(),speed*dt+.78,m);
-      move(p,m.multiplyScalar(speed*dt),.49);
+      move(p,auto ? m.copy(auto.motion).multiplyScalar(dt) : m.multiplyScalar(sqrt(speed*speed-climbSpeed*climbSpeed)*dt),.49);
       // A thin canopy can catch the boots below the chest ray.
       if(charging && p.x===oldX && p.z===oldZ)
         damage.ram(vec(p.x,p.y+.001,p.z),speed*dt+.78,m.normalize());
@@ -4044,8 +4276,8 @@
         vy=max(-86,vy-130*dt);
         p.y=max(support,p.y+vy*dt);
       } else if(fly) {
-        const nextY=clamp(p.y+(climbing?14:down?-16:0)*dt,support,200)
-        if(nextY<=p.y||!structure.blocked(vec(p.x,nextY,p.z),.45))p.y=nextY
+        const nextY=clamp(p.y+(auto?auto.rise:climbing?14:down?-16:climbSpeed)*dt,support,200)
+        if(nextY<=p.y || !blocked(vec(p.x,nextY,p.z),.45)) p.y=nextY;
       } else {
         vy-=19*dt;
         p.y=max(support,p.y+vy*dt);
@@ -4062,16 +4294,14 @@
       landingRing.scale.setScalar(.3+(.38-landingTime)*16);
       landingRing.material.opacity=landingTime*1.9;
       audio.thrust(fly && !diving,fast);
-      animateArmor(dt,!!(r||f),fast);
+      animateArmor(dt,auto ? auto.motion.lengthSq()>4 : !!(r||f),fast);
     }
 
-    // 沿人物到相机的线段检查遮挡。蜘蛛侠拥有弹簧滞后、速度拉远、转向侧倾与动态 FOV。
-    function followCamera(dt = 1/60) {
+    function followSpiderCamera(dt) {
       const look=direction(), pivot=chest();
-      const sp = isSpidey() && !menu;
-      const spd = sp ? spideyVel.length() : 0;
-      const pullBack = sp ? clamp((spd - 11) * .06, 0, 1.8) + (swinging ? .5 : zipping ? 1.0 : 0) : 0;
-      const dropY = sp && swinging ? -.32 * clamp((spd - 12) / 28, 0, 1) : 0;
+      const spd = spideyVel.length();
+      const pullBack = clamp((spd - 11) * .06, 0, 1.8) + (swinging ? .5 : zipping ? 1.0 : 0);
+      const dropY = swinging ? -.32 * clamp((spd - 12) / 28, 0, 1) : 0;
       const delta=vec(.78*cos(yaw),.63 + dropY,-.78*sin(yaw)).addScaledVector(look,-(5.56 + pullBack));
       const test=vec();
       let distance=1;
@@ -4082,44 +4312,44 @@
       const desiredPos = pivot.clone().addScaledVector(delta,max(structure.active.size ? .012 : .09,distance));
       desiredPos.y = max(.38, desiredPos.y);
       const desiredLook = desiredPos.clone().add(look);
-      if (sp) {
-        if (!camSpringReady) {
-          camSpringPos.copy(desiredPos);
-          camSpringLook.copy(desiredLook);
-          camSpringReady = true;
-        }
-        const lagRate = distance < .85 ? 24 : swinging || zipping ? 11.5 : 16;
-        camSpringPos.lerp(desiredPos, min(1, 1 - exp(-lagRate * dt)));
-        camSpringLook.lerp(desiredLook, min(1, 1 - exp(-20 * dt)));
-        camera.position.copy(camSpringPos);
-        camera.position.y = max(.38, camera.position.y);
-      } else {
-        camera.position.copy(desiredPos);
-        camSpringReady = false;
+      if (!camSpringReady) {
+        camSpringPos.copy(desiredPos);
+        camSpringLook.copy(desiredLook);
+        camSpringReady = true;
       }
+      const lagRate = distance < .85 ? 24 : swinging || zipping ? 11.5 : 16;
+      camSpringPos.lerp(desiredPos, min(1, 1 - exp(-lagRate * dt)));
+      camSpringLook.lerp(desiredLook, min(1, 1 - exp(-20 * dt)));
+      camera.position.copy(camSpringPos);
+      camera.position.y = max(.38, camera.position.y);
       if (!reducedMotion.matches && damageFlash>0) {
-        const amp = isSpidey() ? .022 : .048;
+        const amp = .022;
         camera.position.x+=amp*damageFlash*sin(time*72);
         camera.position.y+=amp*.75*damageFlash*sin(time*58);
-      } else if (sp && !reducedMotion.matches && spd > 20 && (swinging || zipping || diving)) {
+      } else if (!reducedMotion.matches && spd > 20 && (swinging || zipping || diving)) {
         const shake = clamp((spd - 20) / 36, 0, 1) * (hero.position.y - support < 9 ? .06 : .03);
         camera.position.x += shake * sin(time * 58);
         camera.position.y += shake * .8 * cos(time * 49);
       }
-      camera.lookAt(sp ? camSpringLook : desiredLook);
-      const targetBank = sp ? clamp(swingBankInput * .2, -.09, .09) : 0;
+      camera.lookAt(camSpringLook);
+      const targetBank = clamp(swingBankInput * .2, -.09, .09);
       camBank = damp(camBank, targetBank, 7.5, dt);
       if (abs(camBank) > .001) camera.rotateZ(camBank);
       fovPunch = max(0, fovPunch - dt * 16);
       const spideyFov = 63 + clamp((spd - 10) * .16, 0, 5) + (swinging ? .5 : zipping ? 2.5 : 0) + fovPunch;
-      const targetFov = menu ? 31 : sp ? min(82, spideyFov) : fly && controls.held('boost') ? 70 : 63;
+      spidey.setVisible(distance > .12);
+      return min(82,spideyFov);
+    }
+    function followCamera(dt = 1/60) {
+      const targetFov = isSpidey() ? followSpiderCamera(dt) :
+        ironView.update(dt,{look:direction(),yaw,pitch,time,flying:fly,damage:damageFlash,
+          hands:strikes.hands});
       curCamFov = damp(curCamFov, targetFov, 9.5, dt);
       if (abs(camera.fov - curCamFov) > .05) {
         camera.fov = curCamFov;
         camera.updateProjectionMatrix();
       }
-      if (isSpidey()) spidey.setVisible(distance > .12);
-      else body.visible=distance>.12;
+      if (!isSpidey()) updateSight();
     }
 
     function cooldown(id,remaining,total) {
@@ -4128,6 +4358,7 @@
       item.querySelector('em').textContent=charging ? (Math.ceil(remaining*10)/10).toFixed(1)+'s' : '就绪';
       item.querySelector('i').style.transform='scaleX('+(charging?1-remaining/total:0)+')';
     }
+    const armorPower=()=>clamp(1-.72*beamCd/BEAM_DELAY-.28*handCd/.18,0,1);
     let hudTimer=0;
     function updateHud(dt) {
       if(damageFlash===1) hudTimer=0;
@@ -4167,6 +4398,16 @@
           cooldown('overdrive', overdriveCd, OVERDRIVE_DELAY);
         }
       } else {
+        $('palmHint').textContent=strikes.charging?'蓄能':handCd>0?'发射':'就绪';
+        if(ironView.visible) {
+          // 能量表反映两种能量武器的剩余电量，不另外限制开火。
+          const power=armorPower();
+          $('airspeed').textContent=Math.round(ironView.speed*3.6);
+          $('flightAltitude').textContent=hero.position.y.toFixed(1);
+          $('suitPower').textContent=Math.round(power*100)+'%';
+          $('weaponState').textContent=salvo.active?salvo.status:beamTime>0?'胸口炮发射':
+            strikes.punching?'装甲拳击':strikes.charging?'掌心蓄能':handCd>0?'掌心炮发射':lock?'目标锁定':'掌心炮就绪';
+        }
         $('mode').textContent=diving?'快速降落':fly?'悬停 / 飞行':hero.position.y>support?'跳跃':support>0?'平台':'地面';
         $('overdriveBadge').hidden = true;
         $('combo').style.opacity = '0';
@@ -4175,6 +4416,25 @@
       $('msg').textContent=finale.hud() || $('msg').textContent;
       cooldown('beam',beamCd,BEAM_DELAY);
       cooldown('missile',missileCd,MISSILE_DELAY);
+      if(salvo.locking) $('missile').querySelector('em').textContent=salvo.status;
+    }
+    function togglePilot() {
+      // 交接立即取消未发出的攻击，已经离架的弹丸继续飞行。
+      strikes.reset();
+      salvo.reset();
+      if(!assist.active) controls.clear();
+      firing=false;
+      assist.setPilot(!assist.active);
+      hudTimer=0;
+    }
+    function autoCombat(dt) {
+      if(strikes.charging || strikes.punching || salvo.active || beamTime>0) return;
+      switch(assist.weapon(dt,lock,handCd,beamCd,missileCd)) {
+        case 'punch': strikes.startPunch(); break;
+        case 'palm': strikes.arm(); break;
+        case 'beam': beam(); break;
+        case 'missile': missile(); break;
+      }
     }
     let structureDt=0;
     function tick(dt) {
@@ -4221,10 +4481,26 @@
           }
           if (overdriveTime <= 0) spidey.setIronLegs(false);
         }
+        const action=!isSpidey() && !finale.locked ?
+          strikes.tick(realDt,controls.held('palm'),firing,handCd) : null;
         if(!finale.locked)updatePlayer(bulletTime > 0 ? realDt * .85 : dt);
         followCamera(realDt);
-        updateSpeedLines(realDt, isSpidey() ? (controls.held('boost') && spideyVel.length() > 14 ? max(24, spideyVel.length()) : spideyVel.length()) : 0, isSpidey() && !menu && (zipping || diving || dodgeTimer > 0 || (controls.held('boost') && spideyVel.length() > 14) || spideyVel.length() > 21));
-        if (!finale.locked && firing && handCd<=0) handCannon();
+        if(!isSpidey()) {
+          assist.update(realDt,ironView.first);
+          if(!finale.locked) {
+            if(assist.active) autoCombat(realDt);
+            salvo.update(realDt);
+          }
+        }
+        if (isSpidey()) {
+          const speed=spideyVel.length(), boosting=controls.held('boost') && speed>14;
+          updateSpeedLines(realDt,boosting ? max(24,speed) : speed,zipping || diving || dodgeTimer>0 || boosting || speed>21);
+        } else {
+          updateSpeedLines(realDt,ironView.speed,fly && ironView.visible && ironView.speed>22);
+        }
+        if (action?.contact) punchHit();
+        if (action?.shoot) handCannon(action.side);
+        if (isSpidey() && !finale.locked && firing && handCd<=0) handCannon();
         enemyFlight.update(dt,time);
         updateShots(dt);
         if (!isSpidey()) repairArmor(dt);
@@ -4244,6 +4520,10 @@
       crowd.reset();
       damage.reset();
       tracker.reset();
+      ironView.reset();
+      strikes.reset();
+      assist.reset();
+      salvo.reset();
       dashTrailL.mesh.visible = dashTrailR.mesh.visible = false;
       dashTrailL.alpha = dashTrailR.alpha = 0;
       clearWebStates();
@@ -4304,8 +4584,10 @@
       if (!active) return;
       active=false;
       audio.pause();
+      assist.silence();
       controls.clear();
       firing=false;
+      strikes.reset();
       mouseR=false;
       stopSwing(false);
       speedCanvas.style.opacity='0';
@@ -4322,6 +4604,7 @@
     }
     function start() {
       if (active) return;
+      helmetVoice.stop();
       audio.start();
       audio.play('ready');
       lockMouse();
@@ -4353,6 +4636,7 @@
     document.addEventListener('visibilitychange',()=>{ if (document.hidden) pause() });
     addEventListener('mousemove',e=>{
       if (!active || finale.locked || !stats.panel.hidden) return;
+      if (assist.active && (e.movementX || e.movementY)) togglePilot();
       yaw-=e.movementX*.002;
       pitch=clamp(pitch-e.movementY*.002,-1,1);
     });
@@ -4360,7 +4644,11 @@
     addEventListener('contextmenu', e => { if (active) e.preventDefault(); });
     canvas.addEventListener('mousedown',e=>{
       if (!active) return;
-      if (e.button===0) firing=true;
+      if (assist.active && (e.button===0 || e.button===2)) togglePilot();
+      if (e.button===0) {
+        if (!isSpidey() && !finale.locked && !controls.held('palm')) strikes.startPunch();
+        firing=true;
+      }
       if (e.button===2) {
         mouseR=true;
         if (isSpidey() && !finale.locked) startSwing();
@@ -4377,9 +4665,9 @@
     addEventListener('keydown',e=>{
       if (!active) return;
       if (e.code==='Escape') { pause(); return }
-      if (e.code==='Digit1') { setHero('ironman', true); return }
-      if (e.code==='Digit2') { setHero('spiderman', true); return }
-      if (e.code==='Tab') { e.preventDefault(); setHero(isSpidey()?'ironman':'spiderman', true); return }
+      if (e.code==='Digit1') { if (!e.repeat && isSpidey()) setHero('ironman', true); return }
+      if (e.code==='Digit2') { if (!e.repeat && !isSpidey()) setHero('spiderman', true); return }
+      if (e.code==='Tab') { e.preventDefault(); if (!e.repeat) setHero(isSpidey()?'ironman':'spiderman', true); return }
       if (e.code==='KeyT' && !e.repeat) {
         const next = atmosphere.cyclePreset();
         syncSceneButtons(next.id);
@@ -4387,14 +4675,31 @@
         setTimeout(() => { if ($('msg').textContent.startsWith('场景：')) $('msg').textContent = ''; }, 1100);
         return;
       }
-      if (e.code==='KeyL' && isSpidey() && !e.repeat && !finale.locked) { triggerOverdrive(); hudTimer=0; return }
+      if (isSpidey() && ['KeyJ','KeyK','KeyL'].includes(e.code)) {
+        if(e.repeat || finale.locked) return;
+        if(e.code==='KeyJ' && beamCd<=0) beam();
+        if(e.code==='KeyK' && missileCd<=0) missile();
+        if(e.code==='KeyL') triggerOverdrive();
+        hudTimer=0;
+        return;
+      }
       const action=controls.press(e);
       if (!action) return;
+      if (action==='view') {
+        if (!isSpidey()) assist.view(ironView.toggle());
+        return;
+      }
       if (action==='sound') { $('sound').click(); return }
+      if (action==='pilot' && !isSpidey() && (assist.active || !finale.locked)) {
+        togglePilot();
+        return;
+      }
+      if(assist.active && action!=='radar') togglePilot();
       if (finale.locked && action!=='radar') {
         controls.release(e.code);
         return;
       }
+      if (action==='palm' && !isSpidey()) strikes.arm();
       if (action==='boost' && isSpidey()) triggerDodge();
       if (action==='jump') {
         hold=0;

@@ -4,7 +4,7 @@ function createCombatAudio() {
   let ctx, master, buffer, engine, turbine, muted = false, playing = false;
   const last = new Map();
   const samples = new Map();
-  let loadingStarted = false;
+  let loadingStarted = false, talking = false;
 
   const sfxFiles = [
     'whip', 'whoosh', 'swing', 'dash', 'kick',
@@ -15,6 +15,7 @@ function createCombatAudio() {
 
   // 游戏事件 → CC0 采样分层映射：[文件名, 音量, 基准播放速率, 延迟秒]
   const sampleMap = {
+    punch: [['hit-heavy',.61,.84,0],['punch',.47,1.08,.018]],
     thwip: [['whip', 0.42, 1.28, 0], ['net-swish', 0.24, 1.15, 0.015]],
     webSwing: [['swing', 0.44, 0.92, 0], ['whoosh', 0.32, 0.95, 0.02]],
     spiderSense: [['radar-ping', 0.28, 1.38, 0]],
@@ -60,7 +61,8 @@ function createCombatAudio() {
 
   function volume() {
     if (!master) return;
-    master.gain.setTargetAtTime(playing && !muted ? .5 : 0, ctx.currentTime, .025);
+    const level=playing && !muted ? (talking ? .21 : .5) : 0;
+    master.gain.setTargetAtTime(level,ctx.currentTime,level===.5 ? .12 : .025);
   }
   function start() {
     playing = true;
@@ -120,8 +122,13 @@ function createCombatAudio() {
     source.stop(t + duration + .01);
   }
   const sounds = {
-    shot: [['sawtooth',1500,260,.13,.10],['noise',5000,900,.09,.14]],
+    jarvis: [['noise',1800,510,.12,.028],['sine',430,970,.105,.042],['sine',1320,1180,.14,.024,.04]],
+    suitAlert: [['sine',850,540,.14,.09],['sine',850,540,.14,.065,.115]],
+    capacitor: [['sine',430,2190,.18,.12],['triangle',210,890,.14,.08]],
+    shot: [['sine',198,46,.24,.43],['sawtooth',1850,215,.13,.07],['noise',6400,640,.16,.24],['triangle',960,82,.19,.14,.015]],
     beam: [['sawtooth',110,55,.8,.26],['square',880,220,.52,.08],['noise',3000,200,.85,.4]],
+    scan: [['sine',680,940,.075,.09]],
+    acquired: [['sine',1130,1130,.09,.085],['sine',1590,1590,.11,.08,.09]],
     missile: [['noise',400,3500,.67,.4],['triangle',180,520,.46,.13]],
     plasma: [['triangle',620,152,.28,.15]],
     boom: [['noise',1400,60,1,.7],['sine',120,30,.72,.5]],
@@ -170,6 +177,9 @@ function createCombatAudio() {
   }
   return {
     start, play,
+    dialogue(on) { if(talking!==on) {talking=on; volume();} },
+    get context(){return ctx;},
+    get muted(){return muted;},
     pause() { playing = false; volume(); },
     toggle() { muted = !muted; volume(); return muted; },
     thrust(flying, boost) {

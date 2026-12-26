@@ -1,13 +1,14 @@
 // 按物理键位保存。左右 Shift、Ctrl 各共享一个操作，但分别记录按下和释放。
 function createControls($) {
-  const storageKey = 'manhattan-defense.controls.v1';
+  const storageKey = 'manhattan-defense.controls.v2';
   const actions = {
     forward: ['前进', 'KeyW'], back: ['后退', 'KeyS'],
     left: ['左移', 'KeyA'], right: ['右移', 'KeyD'],
     boost: ['加速', 'Shift'], jump: ['跳跃 / 飞行', 'Space'],
     descend: ['下降', 'Control'], dive: ['快速降落', 'KeyF'],
-    beam: ['胸口炮', 'KeyJ'], missile: ['追踪导弹', 'KeyK'],
-    radar: ['敌人定位', 'KeyV'], sound: ['切换声音', 'KeyM']
+    palm: ['掌心炮', 'KeyJ'], pilot: ['自动战斗', 'KeyP'],
+    beam: ['胸口炮', 'KeyK'], missile: ['追踪导弹', 'KeyL'],
+    radar: ['敌人定位', 'KeyV'], view: ['切换视角', 'KeyC'], sound: ['切换声音', 'KeyM']
   };
   const ids = Object.keys(actions);
   const defaults = Object.fromEntries(ids.map(id => [id, actions[id][1]]));
@@ -32,9 +33,23 @@ function createControls($) {
   let bindings = defaults;
   let warning = '';
   try {
-    const raw = localStorage.getItem(storageKey);
+    const current=localStorage.getItem(storageKey);
+    const raw=current ?? localStorage.getItem('manhattan-defense.controls.v1');
     if (raw !== null) {
       const saved = JSON.parse(raw);
+      // 旧版 1/J/K 重新分配为 J/K/L，保留其余不冲突的自定义键。
+      if(current===null) {
+        Object.assign(saved,{palm:'KeyJ',beam:'KeyK',missile:'KeyL'});
+        const used=new Set(['Digit1','Digit2','KeyT','KeyJ','KeyK','KeyL']);
+        for(const id of ids) {
+          if(['palm','beam','missile'].includes(id)) continue;
+          if(!saved[id] || used.has(saved[id])) {
+            saved[id]=[defaults[id],'KeyB','KeyN',...Object.keys(labels)].find(code=>
+              !used.has(code) && !Object.values(saved).includes(code));
+          }
+          used.add(saved[id]);
+        }
+      }
       const codes = ids.map(id => saved[id]);
       if (codes.every(code => typeof code === 'string' && Object.hasOwn(labels, code))
           && new Set(codes).size === ids.length) {
@@ -113,6 +128,10 @@ function createControls($) {
       return;
     }
     const code = normalize(event.code);
+    if (['Digit1','Digit2','KeyT'].includes(code)) {
+      showStatus('此键用于切换英雄或天气，请换一个键。', true);
+      return;
+    }
     if (!Object.hasOwn(labels, code)) {
       showStatus('不支持此键，请换一个键或按 Esc 取消。', true);
       return;
@@ -135,6 +154,7 @@ function createControls($) {
   }
   return {
     held,
+    label(id) { return labels[bindings[id]]; },
     press(event) {
       const code = normalize(event.code);
       const id = ids.find(action => bindings[action] === code);

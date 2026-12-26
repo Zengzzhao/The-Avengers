@@ -21,14 +21,14 @@ try {
       city.hero.position.toArray(),
     ]);
   await target();
-  await p.mouse.down();
+  await p.keyboard.down('j');
   await p.waitForTimeout(720);
-  await p.mouse.up();
+  await p.keyboard.up('j');
   console.log('hand', await metrics());
   assert((await metrics())[1] > 0);
   await p.keyboard.press('F9');
   await target();
-  await p.keyboard.press('j');
+  await p.keyboard.press('k');
   await p.waitForTimeout(550);
   console.log('beam', await metrics());
   assert((await metrics())[1] > 0);

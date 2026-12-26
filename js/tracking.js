@@ -4,13 +4,15 @@ function createTracker({T,canvas,hero,camera,enemies,damage,captain,getTheme,get
   const ta=2*Math.PI;
   const contacts=[];
   let lastScan=-1, mode=0;
-  function draw(time,yaw) {
+  function draw(time,yaw,lock,lockedPoint,helmet,salvo) {
     const w=innerWidth,h=innerHeight,dpr=Math.min(devicePixelRatio,1.5);
     if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
       canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
     }
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.clearRect(0,0,w,h);
+    if(helmet) drawHelmet(ctx,w,h,yaw,helmet);
+    salvo.draw(ctx,w,h);
     if(mode===2)return;
     const compact=w<800||h<560;
     const scan=time<lastScan||time-lastScan>.24;
@@ -86,6 +88,26 @@ function createTracker({T,canvas,hero,camera,enemies,damage,captain,getTheme,get
     ctx.fillText(range+' m',0,radius+14);
     ctx.restore();
     if(mode===1)return;
+    if(lock?.hp>0) {
+      point.copy(lockedPoint).project(camera);
+      const x=(point.x+1)*w/2,y=(1-point.y)*h/2;
+      const scale=h/(2*Math.tan(camera.fov*Math.PI/360)*camera.position.distanceTo(lockedPoint));
+      const size=T.MathUtils.clamp(scale*(lock.boss?2.8:lock.air?1.45:1.12),22,h*.22);
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.shadowBlur=4;
+      ctx.shadowColor='#062032';
+      ctx.strokeStyle='#78ffed';
+      ctx.lineWidth=2;
+      ctx.beginPath();
+      for(const sx of [-1,1]) for(const sy of [-1,1]) {
+        ctx.moveTo(sx*size*.64,sy*size);
+        ctx.lineTo(sx*size,sy*size);
+        ctx.lineTo(sx*size,sy*size*.64);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     const occupied=[{x:cx,y:cy,width:2*radius+8,height:2*radius+30}];
     if(ally) {
@@ -126,6 +148,7 @@ function createTracker({T,canvas,hero,camera,enemies,damage,captain,getTheme,get
         }
         continue;
       }
+      if(salvo.tracks(e)) continue;
       const focus=Math.hypot(x-w/2,y-h/2)<Math.min(w,h)*.155;
       const wide=e.boss||focus||e.hp<e.maxHp;
       const label=(e.webbed>0?'🕸 ':'')+(e.final?'灭霸 ':e.boss?'巨兽 ':e.air?'◇ ':'')+t.distance+'m'+(wide?'  '+e.hp+'/'+e.maxHp:'');

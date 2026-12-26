@@ -892,6 +892,20 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
     const ray = trace(V(p.x, p.y + 0.52, p.z), V(0, -1, 0), 0.53);
     return ray?.normal.y > 0.6 ? Math.max(0, ray.p.y - p.y) : 0;
   }
+  // 相机扫球与原有点检测使用同一组实体，忽略空中碎片。
+  function cameraObstacle(c) {
+    const a = lookup.get(c.handle);
+    return !!a && a.n.type !== 'foundation' &&
+      !(a.group && dynamic.has(a.group) && !a.group.structural);
+  }
+  const cameraBall = new R.Ball(0.24);
+  const identity = { x: 0, y: 0, z: 0, w: 1 };
+  function cameraLimit(origin, direction, length) {
+    if (!lookup.size) return length;
+    const hit = world.castShape(origin, identity, direction, cameraBall, 0, length, true,
+      undefined, undefined, undefined, undefined, cameraObstacle);
+    return hit?.time_of_impact ?? length;
+  }
   function blocked(p, r, body = true) {
     if (!lookup.size) return false;
     const radius = Math.max(0.025, r);
@@ -909,17 +923,14 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
       undefined,
       undefined,
       undefined,
-      (c) => {
+      body ? (c) => {
         const a = lookup.get(c.handle);
-        // Small flying shards crossing the sightline must not snap the
-        // camera between over-the-shoulder and first-person views.
-        if (!body && a?.group && dynamic.has(a.group) && !a.group.structural) return false;
         if (body && a?.n.type === 'stair' && !a.group) {
           const top = a.p.y - ((p.z - a.p.z) * a.s.y) / a.s.z;
           if (p.y >= top - 0.12) return false;
         }
         return !!a && a.n.type !== 'foundation';
-      },
+      } : cameraObstacle,
     );
   }
   function floor(p) {
@@ -1028,6 +1039,7 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
     stepHeight,
     splash,
     blocked,
+    cameraLimit,
     floor,
     fx,
     ruins,
