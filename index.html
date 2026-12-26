@@ -407,6 +407,14 @@
       #hud:has(#finale:not([hidden])) #heading { display:none }
     }
     #skills { bottom: var(--pad); right: var(--pad); width: min(18em, 40vw) }
+    #nanoSlots { display:flex; gap:3px; font:600 .95em var(--mono); color:var(--ice) }
+    #nanoSlots span { flex:1; display:flex; align-items:center; justify-content:center; gap:.4em;
+      padding:.52em 0; background:#031827bc; border-bottom:1px solid #8fe6ff91; transition:background .16s }
+    #nanoSlots b {color:#fff}
+    #nanoSlots .selected {background:#0b5976ed; color:white; border-color:#a2faff; box-shadow:inset 0 -5px 11px #57eaff40}
+    #nanoSlots .selected b {color:#ffe2a1}
+    #nanoTip {text-align:right; color:#cff7ff; padding:.4em 0; font-size:.91em}
+    @media (max-width:850px) {#nanoSlots {font-size:10px} #nanoSlots span {gap:.1em}}
     .skill {
       position: relative;
       gap: .85em;
@@ -499,7 +507,7 @@
       <span id="viewHint"><span data-key="view"></span> 切换视角</span>
       <span class="ironOnly"><span data-key="pilot"></span> 自动战斗</span>
       <span>T 天气</span>
-      <span>1 / 2 / Tab 换人</span>
+      <span>Tab 换人</span>
       <span><span data-key="sound"></span> <span id="muteHint">静音</span></span>
       <span>Esc 暂停</span>
     </div>
@@ -528,6 +536,11 @@
       <div class="telemetry"><span id="mode">地面</span> / 高度 <span id="altitude">0.0 m</span></div>
     </div>
     <div id="skills">
+      <div class="ironOnly"><div id="nanoTip" hidden></div><div id="nanoSlots">
+        <span><b data-key="blade"></b>利刃</span>
+        <span><b data-key="heavy"></b>重炮</span>
+        <span><b data-key="shield"></b>护盾</span>
+      </div></div>
       <div class="skill">
         <kbd aria-label="鼠标左键"><svg width="18" height="20"><use href="#mouse"/></svg></kbd>
         <span id="handLabel">装甲拳击</span> <em id="handHint">左键</em>
@@ -615,13 +628,14 @@
     <footer class="help" id="helpIron">
       <span class="control"><span class="keys"><kbd data-key="forward"></kbd><kbd data-key="left"></kbd><kbd data-key="back"></kbd><kbd data-key="right"></kbd></span>移动</span>
       <span class="control"><kbd data-key="jump"></kbd>跳跃 / 长按飞行</span>
-      <span class="control"><svg width="22" height="26"><use href="#mouse"/></svg>瞄准 / 左键挥拳</span>
+      <span class="control"><svg width="22" height="26"><use href="#mouse"/></svg>瞄准 / 左键攻击</span>
+      <span class="control"><kbd data-key="blade"></kbd>利刃 <kbd data-key="heavy"></kbd>重炮 <kbd data-key="shield"></kbd>护盾 · 再按收回</span>
       <span class="control"><kbd data-key="palm"></kbd>掌心炮</span>
       <span class="control"><kbd data-key="pilot"></kbd>自动战斗</span>
       <span class="control"><kbd data-key="beam"></kbd>胸口炮</span>
       <span class="control"><kbd data-key="missile"></kbd>追踪导弹</span>
       <span class="control"><kbd data-key="view">C</kbd>：切换视角</span>
-      <span class="control"><kbd>1 / 2 / Tab</kbd>换人</span>
+      <span class="control"><kbd>Tab</kbd>换人</span>
       <span class="control"><kbd>T</kbd>切天气</span>
     </footer>
     <footer class="help" id="helpSpider" hidden>
@@ -633,7 +647,7 @@
       <span class="control"><kbd>J</kbd>牵引飞踹</span>
       <span class="control"><kbd>K</kbd>蛛丝风暴</span>
       <span class="control"><kbd>L</kbd>钢铁蜘蛛</span>
-      <span class="control"><kbd>1 / 2 / Tab</kbd>换人</span>
+      <span class="control"><kbd>Tab</kbd>换人</span>
       <span class="control"><kbd>T</kbd>切天气</span>
     </footer>
     <div class="credit" id="credit" hidden>
@@ -674,6 +688,8 @@
   <script src="./js/iron-combat.js"></script>
   <script src="./js/missile-lock.js"></script>
   <script src="./js/iron-view.js"></script>
+  <script src="./js/nano-arsenal.js"></script>
+  <script src="./js/nano-weapons.js"></script>
   <script src="./js/spiderman.js?v=8"></script>
   <script src="./js/atmosphere.js?v=4"></script>
   <script src="./js/helmet-hud.js"></script>
@@ -2661,6 +2677,11 @@
     const ironView=createIronView({T,camera,hero,body,head,suit,scene,arms,glow,structure,inArea,
       reducedMotion,visor:$('visor')});
     const strikes=createIronAttacks(T,audio);
+    const nano=createNanoWeapons({T,scene,camera,arms,ironView,audio,glow,fire:fireHeavy,slash:bladeHit,
+      models:buildNanoArsenal({T,scene,group,mesh,glow,bake,shell,plate,paint,red,scarlet,darkRed,
+        gold,champagne,alloy,graphite,white,cyan})});
+    const nanoSlots=Array.from($('nanoSlots').children);
+    const weaponKeys=['blade','heavy','shield'];
     assist=createFlightAssist({T,hero,camera,enemies,shots,damage,blocked,targetOf:e=>targetOf(e),audio,helmetVoice,$});
     let lock=null;
     const stats=monitor(structure,renderer,()=>{
@@ -2739,6 +2760,7 @@
       $('boostHint').textContent = sp ? '闪避/冲刺' : '加速';
       $('descendWrap').hidden = sp;
       $('diveHint').textContent = sp ? '飞跃/弹射' : '速降';
+      $('handHint').textContent='左键';
       $('handLabel').textContent = sp ? '蛛丝连射' : '装甲拳击';
       $('beamLabel').textContent = sp ? '牵引飞踹' : '胸口炮';
       // 蜘蛛侠保留 J/K/L 的独立技能布局。
@@ -2756,6 +2778,7 @@
       document.querySelectorAll('.hero-tab').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.hero === type)));
       if (changed) {
         ironView.reset();
+        nano.reset();
         strikes.reset();
         assist.reset();
         salvo.reset();
@@ -3120,6 +3143,57 @@
       audio.play('punch');
       flash(point,0xffad32,3,.13,.48);
       for(let i=0;i<14;i++) spark(point,vec(random()-.5,random()-.25,random()-.5).multiplyScalar(13),.18,.028,0xffce78,6);
+    }
+    // 每次横斩只在过准星时结算一次。巨兽有多个碰撞球，同一次斩击只扣一次血。
+    function bladeHit() {
+      interruptRepair();
+      const origin=chest(), dir=direction();
+      for(const enemy of enemies) {
+        if(enemy.hp<=0) continue;
+        for(const center of targets(enemy)) {
+          const line=center.clone().sub(origin), distance=line.length();
+          if(distance>(enemy.boss?6.2:4.5) || line.normalize().dot(dir)<.35 ||
+             damage.trace(origin,line,distance)) continue;
+          hit(enemy,90,dir);
+          hitstop=.035;
+          flash(center,0x81dfff,4,.15,.26);
+          for(let i=0;i<14;i++) spark(center,vec(random()-.5,random()-.27,random()-.5).multiplyScalar(12),.2,.027,0xbdf5ff,6);
+          audio.play('punch');
+          break;
+        }
+      }
+    }
+    // 长炮口可能伸出墙面。先扫过胸口到炮口的线段，再沿原有准星射线取最近碰撞。
+    function fireHeavy(origin) {
+      interruptRepair();
+      audio.play('nanoFire');
+      const base=chest(), offset=origin.clone().sub(base);
+      const obstruction=damage.trace(base,offset.clone().normalize(),offset.length());
+      const dir=aim(origin);
+      const surface=obstruction || damage.trace(origin,dir,150);
+      let distance=surface?.distance??150, victim=null;
+      if(!obstruction) {
+        const ray=new T.Ray(origin,dir);
+        for(const enemy of enemies) {
+          if(enemy.hp<=0)continue;
+          for(const center of targets(enemy)) {
+            const depth=center.clone().sub(origin).dot(dir);
+            // 贴身目标可能已覆盖炮口，按零距离命中，不能反向发射。
+            if(depth>=distance || ray.distanceSqToPoint(center)>hitRadiusSq(enemy))continue;
+            distance=Math.max(.001,depth);
+            victim=enemy;
+          }
+        }
+      }
+      const end=victim || !surface ? origin.clone().addScaledVector(dir,distance) : surface.p.clone();
+      if(victim) hit(victim,180,dir);
+      else if(surface) damage.strike(surface,'beam');
+      if(victim || surface) {
+        flash(end,0x41bcff,6,.25);
+        flash(end,0xdeffff,8,.14,.48);
+        for(let i=0;i<22;i++) spark(end,vec(random()-.5,random()-.25,random()-.5).multiplyScalar(21),.31,.045,0x75ecff,7);
+      }
+      return obstruction?null:end;
     }
     function handCannon(side=0) {
       interruptRepair();
@@ -3624,6 +3698,7 @@
     }
     function hurtPlayer(amount,incoming) {
       if(hp<=0 || finale.won || dodgeInvuln>0 || switchInvuln>0)return 0;
+      if(!isSpidey() && nano.deflect(incoming))return 0;
       interruptRepair();
       const dmg = isSpidey() && overdriveTime>0 ? Math.max(1, Math.round(amount * .5)) : amount;
       const lost=Math.min(hp,dmg);
@@ -3828,6 +3903,7 @@
       torso.rotation.x=.008*sin(time*3);
       const [right,left]=strikes.hands;
       torso.rotation.y+=.23*(left.reach-right.reach);
+      nano.poseTorso(torso,head);
       for (let i=0;i<2;i++) {
         const s=sides[i], {leg,knee,ankle}=legs[i], {arm,elbow}=arms[i];
         const swing=cycle*s;
@@ -4398,6 +4474,11 @@
           cooldown('overdrive', overdriveCd, OVERDRIVE_DELAY);
         }
       } else {
+        nanoSlots.forEach((slot,i)=>slot.classList.toggle('selected',nano.selected===i+1));
+        $('nanoTip').hidden=!nano.selected;
+        $('nanoTip').textContent=nano.tip;
+        $('handLabel').textContent=nano.label;
+        $('handHint').textContent=nano.status;
         $('palmHint').textContent=strikes.charging?'蓄能':handCd>0?'发射':'就绪';
         if(ironView.visible) {
           // 能量表反映两种能量武器的剩余电量，不另外限制开火。
@@ -4406,7 +4487,7 @@
           $('flightAltitude').textContent=hero.position.y.toFixed(1);
           $('suitPower').textContent=Math.round(power*100)+'%';
           $('weaponState').textContent=salvo.active?salvo.status:beamTime>0?'胸口炮发射':
-            strikes.punching?'装甲拳击':strikes.charging?'掌心蓄能':handCd>0?'掌心炮发射':lock?'目标锁定':'掌心炮就绪';
+            strikes.punching?'装甲拳击':strikes.charging?'掌心蓄能':handCd>0?'掌心炮发射':nano.equipped?nano.label+' · '+nano.status:lock?'目标锁定':'掌心炮就绪';
         }
         $('mode').textContent=diving?'快速降落':fly?'悬停 / 飞行':hero.position.y>support?'跳跃':support>0?'平台':'地面';
         $('overdriveBadge').hidden = true;
@@ -4421,6 +4502,7 @@
     function togglePilot() {
       // 交接立即取消未发出的攻击，已经离架的弹丸继续飞行。
       strikes.reset();
+      nano.reset();
       salvo.reset();
       if(!assist.active) controls.clear();
       firing=false;
@@ -4482,10 +4564,12 @@
           if (overdriveTime <= 0) spidey.setIronLegs(false);
         }
         const action=!isSpidey() && !finale.locked ?
-          strikes.tick(realDt,controls.held('palm'),firing,handCd) : null;
+          strikes.tick(realDt,controls.held('palm'),firing && !nano.equipped,handCd,nano.attacking) : null;
+        if(action) nano.tick(realDt,firing,strikes.charging || strikes.punching || controls.held('palm') || action.shoot || handCd>.04);
         if(!finale.locked)updatePlayer(bulletTime > 0 ? realDt * .85 : dt);
         followCamera(realDt);
         if(!isSpidey()) {
+          if(action) nano.render(realDt,time);
           assist.update(realDt,ironView.first);
           if(!finale.locked) {
             if(assist.active) autoCombat(realDt);
@@ -4521,6 +4605,7 @@
       damage.reset();
       tracker.reset();
       ironView.reset();
+      nano.reset();
       strikes.reset();
       assist.reset();
       salvo.reset();
@@ -4588,6 +4673,7 @@
       controls.clear();
       firing=false;
       strikes.reset();
+      nano.cancel();
       mouseR=false;
       stopSwing(false);
       speedCanvas.style.opacity='0';
@@ -4646,7 +4732,10 @@
       if (!active) return;
       if (assist.active && (e.button===0 || e.button===2)) togglePilot();
       if (e.button===0) {
-        if (!isSpidey() && !finale.locked && !controls.held('palm')) strikes.startPunch();
+        if (!isSpidey() && !finale.locked && !controls.held('palm')) {
+          if(nano.equipped) nano.press();
+          else strikes.startPunch();
+        }
         firing=true;
       }
       if (e.button===2) {
@@ -4665,8 +4754,6 @@
     addEventListener('keydown',e=>{
       if (!active) return;
       if (e.code==='Escape') { pause(); return }
-      if (e.code==='Digit1') { if (!e.repeat && isSpidey()) setHero('ironman', true); return }
-      if (e.code==='Digit2') { if (!e.repeat && !isSpidey()) setHero('spiderman', true); return }
       if (e.code==='Tab') { e.preventDefault(); if (!e.repeat) setHero(isSpidey()?'ironman':'spiderman', true); return }
       if (e.code==='KeyT' && !e.repeat) {
         const next = atmosphere.cyclePreset();
@@ -4697,6 +4784,11 @@
       if(assist.active && action!=='radar') togglePilot();
       if (finale.locked && action!=='radar') {
         controls.release(e.code);
+        return;
+      }
+      if (weaponKeys.includes(action) && !isSpidey()) {
+        nano.select(weaponKeys.indexOf(action)+1);
+        hudTimer=0;
         return;
       }
       if (action==='palm' && !isSpidey()) strikes.arm();

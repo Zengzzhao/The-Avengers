@@ -97,7 +97,7 @@ try {
   await page.evaluate(() => { city.hero.position.z-=5; });
   await page.waitForFunction(() => city.camera.position.z-city.hero.position.z>5);
   await toggle(true);
-  await page.keyboard.press('2');
+  await page.keyboard.press('Tab');
   await waitView(false);
   await page.keyboard.press('Tab');
   await waitView(false);

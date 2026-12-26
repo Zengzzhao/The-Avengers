@@ -132,7 +132,7 @@ function createGauntlets({T, scene, suit, arms, glow}) {
       chargeFX(Math.max(charge,recoil),time);
     });
   }
-  return {rig,pose,muzzle(i,out){return hands[i].muzzle.getWorldPosition(out);}};
+  return {rig,hands,pose,muzzle(i,out){return hands[i].muzzle.getWorldPosition(out);}};
 }
 
 function createIronView({T, camera, hero, body, head, suit, scene, arms, glow, structure, inArea, reducedMotion, visor}) {
@@ -216,7 +216,7 @@ function createIronView({T, camera, hero, body, head, suit, scene, arms, glow, s
     return 63 + (reducedMotion.matches ? 0 : boost*(7+3*blend));
   }
   return {
-    reset, update, toggle(){first=!first;return first;},get first(){return first;},
+    gauntlets:hands, reset, update, toggle(){first=!first;return first;},get first(){return first;},
     get speed(){return speed;},
     get visible(){return progress>0;},
     get blend(){return smoothstep(progress,0,1);},

@@ -27,9 +27,9 @@ try {
       return add.apply(this,args);
     };
   });
-  await press('2');
+  await press('Tab');
   await wait(()=>document.body.classList.contains('spidey'));
-  await press('1');
+  await press('Tab');
   await wait(()=>!document.body.classList.contains('spidey'));
   await press('c');
   await wait(()=>document.querySelector('#visor').style.opacity==='1');

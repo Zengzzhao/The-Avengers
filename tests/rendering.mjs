@@ -39,7 +39,7 @@ try {
   assert(initial.meshes > 0 && initial.width > 1440 * initial.worldRatio);
   await page.click('#quality');
   await page.click('#start');
-  await page.keyboard.press('2');
+  await page.keyboard.press('Tab');
   await page.keyboard.press('t');
   await page.waitForTimeout(400);
   const smooth = await read();

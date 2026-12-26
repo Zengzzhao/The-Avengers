@@ -6,6 +6,7 @@ function createControls($) {
     left: ['左移', 'KeyA'], right: ['右移', 'KeyD'],
     boost: ['加速', 'Shift'], jump: ['跳跃 / 飞行', 'Space'],
     descend: ['下降', 'Control'], dive: ['快速降落', 'KeyF'],
+    blade: ['纳米能量利刃', 'Digit1'], heavy: ['纳米重型能量炮', 'Digit2'], shield: ['纳米护盾', 'Digit3'],
     palm: ['掌心炮', 'KeyJ'], pilot: ['自动战斗', 'KeyP'],
     beam: ['胸口炮', 'KeyK'], missile: ['追踪导弹', 'KeyL'],
     radar: ['敌人定位', 'KeyV'], view: ['切换视角', 'KeyC'], sound: ['切换声音', 'KeyM']
@@ -40,15 +41,24 @@ function createControls($) {
       // 旧版 1/J/K 重新分配为 J/K/L，保留其余不冲突的自定义键。
       if(current===null) {
         Object.assign(saved,{palm:'KeyJ',beam:'KeyK',missile:'KeyL'});
-        const used=new Set(['Digit1','Digit2','KeyT','KeyJ','KeyK','KeyL']);
+        const used=new Set(['Digit1','Digit2','Digit3','KeyT','KeyJ','KeyK','KeyL']);
         for(const id of ids) {
-          if(['palm','beam','missile'].includes(id)) continue;
+          if(['palm','beam','missile','blade','heavy','shield'].includes(id)) continue;
           if(!saved[id] || used.has(saved[id])) {
             saved[id]=[defaults[id],'KeyB','KeyN',...Object.keys(labels)].find(code=>
               !used.has(code) && !Object.values(saved).includes(code));
           }
           used.add(saved[id]);
         }
+      }
+      // 保留旧配置的非冲突键位，原来占用 3 的操作移至可用键。
+      for (const id of ['blade','heavy','shield']) {
+        if (saved[id]) continue;
+        const code=defaults[id];
+        const old=ids.find(k=>saved[k]===code);
+        if(old) saved[old]=[defaults[old],'KeyB','KeyN',...Object.keys(labels)].find(c=>
+          !['Digit1','Digit2','Digit3','KeyT'].includes(c) && !Object.values(saved).includes(c));
+        saved[id]=code;
       }
       const codes = ids.map(id => saved[id]);
       if (codes.every(code => typeof code === 'string' && Object.hasOwn(labels, code))
@@ -128,8 +138,8 @@ function createControls($) {
       return;
     }
     const code = normalize(event.code);
-    if (['Digit1','Digit2','KeyT'].includes(code)) {
-      showStatus('此键用于切换英雄或天气，请换一个键。', true);
+    if (code==='KeyT') {
+      showStatus('此键用于切换天气，请换一个键。', true);
       return;
     }
     if (!Object.hasOwn(labels, code)) {

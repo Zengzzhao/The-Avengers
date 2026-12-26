@@ -9,8 +9,10 @@ function createIronAttacks(T, audio) {
     pending=false;
     for (const h of hands) for (const k of Object.keys(h)) h[k]=0;
   }
-  function tick(dt, held, mouse, cd) {
-    if (pending && !punch && !priming) {
+  function tick(dt, held, mouse, cd, occupied=false) {
+    // 武器出招期间保留按下的掌心炮请求，收势后再蓄能。
+    if(occupied) held=mouse=false;
+    if (pending && !occupied && !punch && !priming) {
       side=1-side;
       priming=Math.max(.14,cd);
       pending=false;
