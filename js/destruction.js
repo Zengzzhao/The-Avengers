@@ -196,6 +196,12 @@ function createDamageSystem({
     const big = energy > 300;
     const dir = surface.dir || normal.clone().negate();
     if (o && !energy) return;
+    if(o?.traffic){
+      o.hit(o,energy);
+      audio.play(o.hp?'hit':'boom',distance);
+      if(!o.hp)mark({p:new T.Vector3(o.x,0,o.z),normal:up},4.6);
+      return;
+    }
     if (o?.street) {
       if (surface.part?.group) structure.shatter(surface.part, p, dir, energy);
       else {

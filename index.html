@@ -328,7 +328,7 @@
     #pilotStatus {top:11%; color:#ffda8a}
     #hud:has(#finale:not([hidden])) #pilotStatus {top:26%}
     #visor:not([hidden]) ~ #heading { max-width:29vw; font-size:.88em; gap:.4em 1.1em }
-    #visor:not([hidden]) ~ #heading > span:not(#viewHint,.ironOnly) {display:none}
+    #visor:not([hidden]) ~ #heading > span:not(#viewHint,#evadeHint,.ironOnly) {display:none}
     #visor:not([hidden]) ~ #skills { width:min(21vw,205px); font-size:.89em; bottom:2.4vh }
     #visor:not([hidden]) ~ #skills .skill { margin-top:2px; padding:.3em .56em; gap:.5em; background:linear-gradient(90deg,#02162163,#021621db) }
     #visor:not([hidden]) ~ #skills kbd {font-size:.9em; min-width:2.1em; height:1.8em}
@@ -407,6 +407,10 @@
       #hud:has(#finale:not([hidden])) #heading { display:none }
     }
     #skills { bottom: var(--pad); right: var(--pad); width: min(18em, 40vw) }
+    #guardState {font:600 12px var(--mono); display:flex; align-items:center; gap:9px;
+      background:linear-gradient(90deg,#06213a6b,#05182cea); padding:6px 9px;color:#a3edff; margin-bottom:4px}
+    #guardState i {height:3px;flex:1;background:linear-gradient(90deg,currentColor var(--remaining),#719fc047 0)}
+    #guardState.repair {color:#ffbd73}
     #nanoSlots { display:flex; gap:3px; font:600 .95em var(--mono); color:var(--ice) }
     #nanoSlots span { flex:1; display:flex; align-items:center; justify-content:center; gap:.4em;
       padding:.52em 0; background:#031827bc; border-bottom:1px solid #8fe6ff91; transition:background .16s }
@@ -500,7 +504,8 @@
       <div>曼哈顿防御行动<small>已击败 <b id="kills">0 / 21</b><span id="sceneBadge">晴朗午后</span><span id="overdriveBadge" hidden>钢铁蜘蛛</span></small></div>
     </div>
     <div id="heading">
-      <span><span data-key="boost"></span> <span id="boostHint">加速</span></span>
+      <span id="evadeHint"><span data-key="boost"></span> <span id="boostHint">闪避</span></span>
+      <span class="ironOnly"><span data-key="accelerate"></span> 加速</span>
       <span id="descendWrap"><span data-key="descend"></span> 下降</span>
       <span><span data-key="dive"></span> <span id="diveHint">速降</span></span>
       <span><span data-key="radar"></span> 雷达</span>
@@ -536,7 +541,7 @@
       <div class="telemetry"><span id="mode">地面</span> / 高度 <span id="altitude">0.0 m</span></div>
     </div>
     <div id="skills">
-      <div class="ironOnly"><div id="nanoTip" hidden></div><div id="nanoSlots">
+      <div class="ironOnly"><div id="guardState"><span id="guardLabel"></span><i></i><span id="stepState"></span></div><div id="nanoTip" hidden></div><div id="nanoSlots">
         <span><b data-key="blade"></b>利刃</span>
         <span><b data-key="heavy"></b>重炮</span>
         <span><b data-key="shield"></b>护盾</span>
@@ -628,13 +633,14 @@
     <footer class="help" id="helpIron">
       <span class="control"><span class="keys"><kbd data-key="forward"></kbd><kbd data-key="left"></kbd><kbd data-key="back"></kbd><kbd data-key="right"></kbd></span>移动</span>
       <span class="control"><kbd data-key="jump"></kbd>跳跃 / 长按飞行</span>
-      <span class="control"><svg width="22" height="26"><use href="#mouse"/></svg>瞄准 / 左键攻击</span>
-      <span class="control"><kbd data-key="blade"></kbd>利刃 <kbd data-key="heavy"></kbd>重炮 <kbd data-key="shield"></kbd>护盾 · 再按收回</span>
+      <span class="control"><svg width="22" height="26"><use href="#mouse"/></svg>左键攻击 · 右拖环视 · 滚轮缩放</span>
+      <span class="control"><kbd data-key="blade"></kbd>利刃 <kbd data-key="heavy"></kbd>重炮 <kbd data-key="shield"></kbd>护盾 / 按住中键</span>
+      <span class="control"><kbd data-key="crouch"></kbd>单膝跪地 <kbd data-key="boost"></kbd>闪避 <kbd data-key="accelerate"></kbd>长按飞行加速 <kbd data-key="cleave"></kbd>重斩</span>
       <span class="control"><kbd data-key="palm"></kbd>掌心炮</span>
       <span class="control"><kbd data-key="pilot"></kbd>自动战斗</span>
       <span class="control"><kbd data-key="beam"></kbd>胸口炮</span>
       <span class="control"><kbd data-key="missile"></kbd>追踪导弹</span>
-      <span class="control"><kbd data-key="view">C</kbd>：切换视角</span>
+      <span class="control"><kbd data-key="view">B</kbd>切换视角</span>
       <span class="control"><kbd>Tab</kbd>换人</span>
       <span class="control"><kbd>T</kbd>切天气</span>
     </footer>
@@ -690,6 +696,7 @@
   <script src="./js/iron-view.js"></script>
   <script src="./js/nano-arsenal.js"></script>
   <script src="./js/nano-weapons.js"></script>
+  <script src="./js/iron-motion.js"></script>
   <script src="./js/spiderman.js?v=8"></script>
   <script src="./js/atmosphere.js?v=4"></script>
   <script src="./js/helmet-hud.js"></script>
@@ -701,6 +708,8 @@
   <script src="./js/architecture.js?v=3"></script>
   <script src="./js/destruction.js?v=2"></script>
   <script src="./js/invaders.js"></script>
+  <script src="./js/waterfront.js"></script>
+  <script src="./js/traffic.js"></script>
   <script src="./js/pedestrians.js"></script>
   <script src="./js/combat.js?v=2"></script>
   <script src="./js/thanos.js"></script>
@@ -752,6 +761,7 @@
     const up = vec(0, 1, 0), forward = vec(0, 0, 1), sides = [-1, 1];
     const sceneRoot = new T.Group();
     scene.add(sceneRoot);
+    let levelSetting=3;
     let high = true, active = false, menu = true, time = 0;
 
     // 固定街区布局和纹理，让每次进入游戏看到同一座城市。
@@ -838,6 +848,7 @@
       map.mapping=T.EquirectangularReflectionMapping;
       return map;
     }).catch(()=>reflectionMap());
+    const bladeFile=new T.GLTFLoader().loadAsync('./assets/ironman_nano_energy_blade_clean.glb');
     const armorFile=new T.GLTFLoader().loadAsync('./assets/iron-man.glb').catch(err=>{
       console.warn('机甲文件未加载，使用内置模型',err);
       return null;
@@ -1100,20 +1111,21 @@
       }
       ctx.putImageData(pixels,0,0);
     });
-    asphalt.repeat.set(40,40);
+    asphalt.repeat.set(590/48,590/48);
+    asphalt.offset.set(-7/48,-7/48);
     const street = standard(0xffffff,.16,.72,{map:asphalt,envMap:reflection,envMapIntensity:.42});
     const roadLoader=new T.TextureLoader();
     for(const [key,name] of [['normalMap','nor_gl'],['roughnessMap','rough']]) {
       roadLoader.load('./assets/asphalt-'+name+'.jpg',map=>{
         map.wrapS=map.wrapT=T.RepeatWrapping;
-        map.repeat.set(240,240);
+        map.repeat.set(590/8,590/8);
         map.anisotropy=4;
         street[key]=map;
         street.needsUpdate=true;
       });
     }
     street.normalScale.set(.42,.42);
-    const ground = mesh(sceneRoot, new T.PlaneGeometry(1920,1920), street);
+    const ground = mesh(sceneRoot, new T.PlaneGeometry(590,590), street);
     ground.rotation.x = -PI/2;
     ground.castShadow = false;
     const reflectStreet=streetReflections({T,renderer,scene,camera,ground,street,roadPhoto});
@@ -1510,10 +1522,20 @@
     }
     const district=createDistrict({T,place,tower,addBlock,fixture,trim,lit,pole,plane:signPlane,texture,reflection});
     const frontage=streetFronts({T,place,fixture,texture,plane:signPlane,lit,trim,reflection,shopHeight});
+    const waterfront=buildWaterfront({T,scene:sceneRoot,texture,reflection,noise:cloudNoiseTex});
+    const props=waterfrontProps({T,place,trim,lit,pole,plane:signPlane,sign,texture});
     const roofTank = new T.ConeGeometry(1,1,10);
     function building(x,z,style,floors) {
       if(x===24 && z===-72) return district.headquarters(owner);
       if(x===-24 && z===-24) return district.terminal(owner);
+      if(Math.abs(x)===72 && z===24){
+        owner.garage=true;
+        tower(x,z,27,28,0,5,5,0x434c56);
+        tower(x,z,27,28,5,12,2,0x34414f);
+        addBlock(owner,13.5,14,17);
+        props.garage(x,z);
+        return;
+      }
       const width = 24 + Math.floor(random()*4)*2, depth = 26 + Math.floor(random()*3)*2;
       const w = width/2, d = depth/2;
       const close = abs(x)<132 && abs(z)<132;
@@ -1539,6 +1561,7 @@
       rooftop(x,z,roofY,width-step,depth-step);
       frontage(x,z,width,depth,style);
       if (!close) return;
+      if(floors>=2)props.facade(x,z,w,d,floors,owner.id);
       const streetSide=x<0?1:-1;
       if(style===1||style===3||style===4){
         const stone=style===3?0xead8bd:0xebe2c9;
@@ -1632,6 +1655,7 @@
       owner.height=max(...owner.bounds.filter(b=>!b.fixture).map(b=>b.h));
       owner=null;
       if (abs(x)>180 || abs(z)>180) continue;
+      props.street(x,z,i+j);
       for (const s of sides) {
         streetlight(x+16.42*s,z-10*s,s);
         tree(x+16*s,z+5*s);
@@ -1641,8 +1665,10 @@
     }
 
     const backdrop=skyline(T,random);
+    backdrop.scale.set(2.32,1,2.32);
     sceneRoot.add(backdrop);
     bootStage = '创建车辆';
+    const fleetFile=loadFleet(T,reflection);
     await parkCars({T,place,reflection,addBlock,vehicles,texture});
     bootStage = '创建街区和角色';
     installHydrants({T,place,addBlock,reflection,hydrants,vehicles});
@@ -1779,7 +1805,7 @@
 
     const hero=group(scene), body=group(hero), torso=group(body);
     const head=group(torso,0,2.115,.026);
-    const arms=[], legs=[], jets=[];
+    const arms=[], legs=[], jets=[], bootLights=[];
     const toFront = (o,angle=PI/2) => (o.rotation.x=angle, o);
 
     // 弧面甲片逐行连接顶点。外缘单独计算法线，保留柔和反光和清晰的倒角。
@@ -2173,9 +2199,24 @@
       addJet(ankle,-.126);
     }
     function addJet(parent,y) {
+      const nozzle=group(parent,0,y,.034);
+      nozzle.name='BootNozzle';
+      shell(nozzle,graphite,[[-.003,.068,.068],[.012,.081,.081],[.048,.067,.068]],1,20);
+      cylinder(nozzle,graphite,0,-.005,0,.049,.008);
+      for(let j=0;j<10;j++){
+        const a=PI*j/5;
+        const vane=box(nozzle,j%2?gold:scarlet,.067*sin(a),.019,.067*cos(a),.032,.038,.018);
+        vane.rotation.set(.36,a,0,'YXZ');
+      }
+      bake(nozzle);
+      // 发光面与静态喷口分离，落地后只露出暗色金属。
+      const light=cylinder(nozzle,cyan,0,-.01,0,.049,.002);
+      light.name='BootLight';
+      light.visible=false;
+      bootLights.push(light);
       jets.push(createBootJet(T,parent,y,glow));
     }
-    const [armorAsset, spideyAsset, mxAnimsAsset] = await Promise.all([armorFile, spideyFile, mxAnimsFile]);
+    const [armorAsset, spideyAsset, mxAnimsAsset, bladeAsset] = await Promise.all([armorFile, spideyFile, mxAnimsFile, bladeFile]);
     let suit=null;
     if(armorAsset) {
       const model=prepareArmor(armorAsset,reflection);
@@ -2478,7 +2519,7 @@
     let loadTier=constrained?1:0, sampleTime=0, frameCount=0, slow=0, fastWindows=0;
     let worldRatio=1;
     function sizeWorld(){
-      const pixels=(high?2100000:920000)*[1,.74,.51,.33][loadTier];
+      const pixels=[0,920000,1410000,2100000][levelSetting]*[1,.74,.51,.33][loadTier];
       worldRatio=min(renderer.getPixelRatio(),high?2:.9,sqrt(pixels/(innerWidth*innerHeight)));
       atmosphere.resize(innerWidth,innerHeight,worldRatio);
       detailCell='';
@@ -2540,15 +2581,19 @@
       }
     }
     function quality() {
+      high=levelSetting>1;
+      structure.cfg.quality=levelSetting;
+      const slider=stats.panel.querySelector('label:last-of-type input');
+      slider.value=levelSetting;slider.nextElementSibling.value=levelSetting;
       loadTier=constrained?1:0;
       sampleTime=frameCount=slow=fastWindows=0;
       renderer.shadowMap.enabled=high;
       renderer.shadowMap.needsUpdate=high;
-      $('qualityName').textContent=high ? '高画质' : '流畅';
+      $('qualityName').textContent=['','低画质','中画质','高画质'][levelSetting];
       $('quality').setAttribute('aria-pressed',String(high));
       resize();
     }
-    $('quality').onclick=()=>{high=!high;quality()};
+    $('quality').onclick=()=>{levelSetting=levelSetting%3+1;quality()};
     $('full').hidden=!document.fullscreenEnabled;
     $('full').onclick=async()=>{
       try {
@@ -2591,6 +2636,7 @@
       const now = performance.now();
       const rDt = clamp((now - lastRenderNow) / 1000, 0, .05);
       lastRenderNow = now;
+      waterfront.update(time);
       atmosphere?.update(rDt, time || now * 0.001, high, menu);
       backdrop.material.color.copy(scene.fog.color).lerp(hemi.color,.4).multiplyScalar(.35+sun.intensity*.27);
       updateLight();
@@ -2610,7 +2656,7 @@
         renderer.shadowMap.needsUpdate=true;
         shadowTick=(collapsing?3:2)+loadTier;
       }
-      const detail=high && loadTier===0 && renderer.getPixelRatio()<=worldRatio*1.5;
+      const detail=levelSetting===3 && loadTier===0 && renderer.getPixelRatio()<=worldRatio*1.5;
       atmosphere.renderFrame(high&&loadTier<3,structure.fx.heat,!reducedMotion.matches&&!menu,detail);
       stats();
       redraw = false;
@@ -2669,6 +2715,27 @@
       for(const b of o.bounds)b.h=b.height;
       detailCell='';
     }});
+    // 车体复用静态街区的宽相查询。仅跨越网格边界时迁移，禁止重复注册。
+    function registerCar(c,w,d,h){
+      const b=c.bounds[0]??(c.bounds[0]={owner:c,bottom:0,box:new T.Box3(),lists:[]});
+      const {x,z}=c;
+      b.x=x;b.z=z;b.h=h;b.w=w;b.d=d;
+      b.box.min.set(x-w,0,z-d);b.box.max.set(x+w,h,z+d);
+      const i0=Math.floor((x-w-2)/24),i1=Math.floor((x+w+2)/24);
+      const j0=Math.floor((z-d-2)/24),j1=Math.floor((z+d+2)/24);
+      if(b.i0===i0 && b.j0===j0 && b.i1===i1 && b.j1===j1 && h)return;
+      for(const list of b.lists)list.splice(list.indexOf(b),1);
+      b.lists.length=0;
+      b.i0=h?i0:null;b.i1=i1;b.j0=j0;b.j1=j1;
+      if(!h)return;
+      for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){
+        const key=cellKey(i,j);
+        if(!cells.has(key))cells.set(key,[]);
+        const list=cells.get(key);list.push(b);b.lists.push(list);
+      }
+    }
+    const traffic=createTraffic({T,scene,hero,fleet:await fleetFile,glowMap,register:registerCar,
+      burst:(...args)=>structure.fx.burst(...args),alarm:crowd.alarm});
     const damage=createDamageSystem({structure,
       crowd,
       T,scene,inArea,nearby,curb,impact,audio,hero,texture,
@@ -2678,18 +2745,19 @@
       reducedMotion,visor:$('visor')});
     const strikes=createIronAttacks(T,audio);
     const nano=createNanoWeapons({T,scene,camera,arms,ironView,audio,glow,fire:fireHeavy,slash:bladeHit,
-      models:buildNanoArsenal({T,scene,group,mesh,glow,bake,shell,plate,paint,red,scarlet,darkRed,
+      models:buildNanoArsenal({T,scene,bladeModel:bladeAsset.scene,group,mesh,glow,bake,shell,plate,paint,red,scarlet,darkRed,
         gold,champagne,alloy,graphite,white,cyan})});
+    const motion=createIronMotion(T,hero,body,controls,audio);
     const nanoSlots=Array.from($('nanoSlots').children);
     const weaponKeys=['blade','heavy','shield'];
     assist=createFlightAssist({T,hero,camera,enemies,shots,damage,blocked,targetOf:e=>targetOf(e),audio,helmetVoice,$});
     let lock=null;
     const stats=monitor(structure,renderer,()=>{
       if(nearby(hero.position).some(b=>b.owner.detailed&&b.box.containsPoint(hero.position)))hero.position.set(0,0,0)
-      wreckage.reset();crowd.reset();damage.reset();redraw=true
-    },false,level=>{high=level>1;quality()})
+      motion.reset();wreckage.reset();crowd.reset();traffic.reset();damage.reset();redraw=true
+    },false,level=>{levelSetting=level;quality()})
     bootStage = '初始化战斗场景';
-    if(new URLSearchParams(location.search).has('debug'))window.city={scene,shots,vehicles,hydrants,enemies,structure,damage,hero,camera,renderer,buildings,beam,handCannon,blocked,floorBelow,budget:()=>({loadTier,worldRatio})}
+    if(new URLSearchParams(location.search).has('debug'))window.city={scene,props,waterfront,traffic,nano,motion,crowd,body,arms,legs,ironView,shots,vehicles,hydrants,enemies,structure,damage,hero,camera,renderer,buildings,beam,handCannon,blocked,floorBelow,budget:()=>({loadTier,worldRatio})}
     const spawns=[
       [-4,-30],[.5,-26],[3.55,-18],[4,-43],[-4,-51],[17,4],[22,-5],[-15,-4],[-28,2],
       [0,23],[5,34],[-3,42],[40,-5],[46,-23],[-49,-22],[-28,-47],[30,-49],[48,29],[0,-59],[-3,-70]
@@ -2757,7 +2825,7 @@
       $('missionIcon').innerHTML = sp ? '<use href="#spider"/>' : '<use href="#reactor"/>';
       $('healthIcon').innerHTML = sp ? '<use href="#spider"/>' : '<use href="#reactor"/>';
       $('healthLabel').textContent = sp ? '战衣完整度' : '装甲完整度';
-      $('boostHint').textContent = sp ? '闪避/冲刺' : '加速';
+      $('boostHint').textContent = sp ? '闪避/冲刺' : '闪避';
       $('descendWrap').hidden = sp;
       $('diveHint').textContent = sp ? '飞跃/弹射' : '速降';
       $('handHint').textContent='左键';
@@ -2777,6 +2845,7 @@
       if (menu) $('action').textContent = sp ? '出击纽约' : '启动装甲';
       document.querySelectorAll('.hero-tab').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.hero === type)));
       if (changed) {
+        motion.reset();
         ironView.reset();
         nano.reset();
         strikes.reset();
@@ -2818,7 +2887,7 @@
     function direction() {
       return vec(-sin(yaw)*cos(pitch),sin(pitch),-cos(yaw)*cos(pitch));
     }
-    const chest = () => hero.position.clone().add(vec(0,1.65,0));
+    const chest = () => hero.position.clone().add(vec(0,1.65-.64*motion.crouch,0));
     const emitter = () => suit ? suit.reactor.getWorldPosition(vec()) : chest();
     function targetPosition(enemy,out) {
       out.copy(enemy.g.position);
@@ -2845,7 +2914,7 @@
       sight.origin.copy(camera.position);
       camera.getWorldDirection(sight.direction);
       // 肩后镜头与玩家之间的敌人不能让炮口反向射击。
-      const minDepth=max(.2,sightPoint.subVectors(hero.position,sight.origin).dot(sight.direction)+1.65*sight.direction.y);
+      const minDepth=max(.2,sightPoint.subVectors(hero.position,sight.origin).dot(sight.direction)+(1.65-.64*motion.crouch)*sight.direction.y);
       let distance=100;
       lock=null;
       for (const e of enemies) {
@@ -2970,7 +3039,7 @@
           const ray=forward.clone().applyQuaternion(beamGroup.quaternion)
           const wall=damage.trace(emitter(),ray,80)
           beamLength=wall?.distance??80
-          if(wall?.object?.street)damage.strike(wall,'beam')
+          if(wall?.object?.street || wall?.object?.traffic)damage.strike(wall,'beam')
           else if(wall?.object)structure.hit(wall,105,3.1,'beam')
         }
         beamGroup.position.copy(emitter());
@@ -3145,17 +3214,20 @@
       for(let i=0;i<14;i++) spark(point,vec(random()-.5,random()-.25,random()-.5).multiplyScalar(13),.18,.028,0xffce78,6);
     }
     // 每次横斩只在过准星时结算一次。巨兽有多个碰撞球，同一次斩击只扣一次血。
-    function bladeHit() {
+    function bladeHit(power) {
+      crowd.alarm(hero.position,13);
       interruptRepair();
       const origin=chest(), dir=direction();
+      const surface=damage.trace(origin,dir,3.25);
+      if(surface?.object?.traffic)damage.strike(surface,power>150?'beam':'hand');
       for(const enemy of enemies) {
         if(enemy.hp<=0) continue;
         for(const center of targets(enemy)) {
           const line=center.clone().sub(origin), distance=line.length();
           if(distance>(enemy.boss?6.2:4.5) || line.normalize().dot(dir)<.35 ||
              damage.trace(origin,line,distance)) continue;
-          hit(enemy,90,dir);
-          hitstop=.035;
+          hit(enemy,power,dir);
+          hitstop=power>150?.067:.035;
           flash(center,0x81dfff,4,.15,.26);
           for(let i=0;i<14;i++) spark(center,vec(random()-.5,random()-.27,random()-.5).multiplyScalar(12),.2,.027,0xbdf5ff,6);
           audio.play('punch');
@@ -3698,7 +3770,8 @@
     }
     function hurtPlayer(amount,incoming) {
       if(hp<=0 || finale.won || dodgeInvuln>0 || switchInvuln>0)return 0;
-      if(!isSpidey() && nano.deflect(incoming))return 0;
+      if(!isSpidey())amount=nano.deflect(incoming,amount);
+      if(!amount)return 0;
       interruptRepair();
       const dmg = isSpidey() && overdriveTime>0 ? Math.max(1, Math.round(amount * .5)) : amount;
       const lost=Math.min(hp,dmg);
@@ -3819,6 +3892,7 @@
     contact.visible=false;
 
     function curb(p) {
+      if(max(abs(p.x),abs(p.z))>=288)return 0;
       const dx=abs(p.x-Math.round(p.x/blockSize)*blockSize);
       const dz=abs(p.z-Math.round(p.z/blockSize)*blockSize);
       return dx>7 && dz>7 ? .16 : 0;
@@ -3843,28 +3917,50 @@
       shadows.instanceMatrix.needsUpdate=true;
     }
 
+    // 原胶囊负责躯干、台阶和门洞。额外球体覆盖头盔与悬空的靴子，
+    // 静态楼体和已切换至物理模拟的墙体都要检测。
+    const fitProbe=vec();
+    function armorContact(p,height,r){
+      const q=fitProbe.copy(p);q.y+=height;
+      return structure.blocked(q,r,false) || inArea(q,0,0,r).some(b=>
+        !b.owner.detailed && b.h && b.box.distanceToPoint(q)<r);
+    }
+    function armorBlocked(p,margin){
+      return blocked(p,margin) || armorContact(p,2.03,.31) || (fly && armorContact(p,.32,.29));
+    }
+    function flightRoom(p){
+      // 机身绕腰部倾斜。在墙边先收腿，再收回头部和氮气侧倾。
+      if(armorContact(p,1.58,1.52) || armorContact(p,.91,.88)){
+        if(armorContact(p,1.24,1.12) || armorContact(p,.74,.7))return 0;
+        return .48;
+      }
+      return 1;
+    }
     function move(p,delta,margin) {
-      if(p===hero.position&&delta.lengthSq()>.64){
-        const steps=Math.ceil(delta.length()/.74)
+      const armored=p===hero.position && !isSpidey();
+      const occupied=armored?armorBlocked:blocked;
+      const stride=armored?.29:.74;
+      if(p===hero.position && delta.lengthSq()>stride*stride){
+        const steps=Math.ceil(delta.length()/stride)
         const portion=delta.clone().divideScalar(steps)
         for(let i=0;i<steps;i++)move(p,portion,margin)
         return
       }
       const next=p.clone().add(delta);
-      next.x=clamp(next.x,-260,260);
-      next.z=clamp(next.z,-260,260);
+      next.x=clamp(next.x,-314,314);
+      next.z=clamp(next.z,-314,314);
       if(margin===.49 && !delta.y && structure.active.size){
         const rise=structure.stepHeight(next)
         if(rise>0)next.y+=rise
       }
-      if (!blocked(next,margin)) {
+      if (!occupied(next,margin)) {
         p.copy(next);
       } else {
         const x=next.x;
         next.x=p.x;
-        if (!blocked(next,margin)) p.z=next.z;
+        if (!occupied(next,margin)) p.z=next.z;
         next.set(x,p.y,p.z);
-        if (!blocked(next,margin)) p.x=x;
+        if (!occupied(next,margin)) p.x=x;
       }
     }
     const finale=createFinale({
@@ -3881,15 +3977,16 @@
     const armMotion=arms.map(()=>({swing:0,spread:0,bend:0}));
     let curbLift=0;
     function animateArmor(dt,moving,fast) {
-      hero.rotation.y=PI+yaw;
       const curbHeight=curb(hero.position);
       const grounded=!fly && hero.position.y<=support+.01;
-      const cycle=gait.update(dt,hero,grounded,fast);
+      const cycle=gait.update(dt,hero,grounded,fast,motion.crouch);
+      const room=fly?flightRoom(hero.position):1;
       if (!grounded) {
         curbLift=0;
         const tilt=fly && moving ? (fast?.85:.5) : 0;
-        body.rotation.x=damp(body.rotation.x,tilt,10,dt);
-        body.position.lerp(vec(0,fly ? sin(time*3)*.04 : 0,0),1-exp(-18*dt));
+        body.rotation.x=min(.85*room,damp(body.rotation.x,tilt*room,10,dt));
+        const lean=body.rotation.x;
+        body.position.set(0,1.16*(1-cos(lean))+(fly?sin(time*3)*.04:0),-1.16*sin(lean));
       } else {
         // 路沿有 16 厘米高差，只平滑装甲的显示高度。
         curbLift=damp(curbLift,max(0,curbHeight-hero.position.y),18,dt);
@@ -3897,7 +3994,7 @@
       }
       head.rotation.x=-pitch*.7-body.rotation.x*.86;
       // 肩部与骨盆反向转动，头部保持朝向准星。
-      const {motion,run}=gait;
+      const {motion:stride,run}=gait;
       torso.rotation.y=lerp(.095,.15,run)*cycle-body.rotation.y;
       head.rotation.y=-.095*cycle;
       torso.rotation.x=.008*sin(time*3);
@@ -3908,9 +4005,9 @@
         const s=sides[i], {leg,knee,ankle}=legs[i], {arm,elbow}=arms[i];
         const swing=cycle*s;
         if (!grounded) {
-          leg.rotation.x=damp(leg.rotation.x,fly ? .12+i*.16 : 0,18,dt);
+          leg.rotation.x=min(.29*room,damp(leg.rotation.x,fly ? (.12+i*.16)*room : 0,18,dt));
           leg.rotation.z=damp(leg.rotation.z,s*(fly?.12:.061),18,dt);
-          knee.rotation.x=damp(knee.rotation.x,fly ? .25+i*.19 : 0,18,dt);
+          knee.rotation.x=min(.45*room,damp(knee.rotation.x,fly ? (.25+i*.19)*room : 0,18,dt));
           // 补偿膝角和机身前倾，使两只喷口都朝向下后方。
           const thrustAngle=moving ? .34-pitch*.23 : .12;
           const anklePitch=fly ? thrustAngle-leg.rotation.x-knee.rotation.x : 0;
@@ -3921,16 +4018,18 @@
         const spread=lerp(restSpread,suit ? -.31 : .045,raised);
         const base=armMotion[i];
         base.spread=damp(base.spread,s*spread,23,dt);
-        const swingAngle=.06+motion*lerp(.08,.32,run)+lerp(.35,.72,run)*swing;
-        const elbowAngle=-.27-motion*lerp(.17,1.04,run)+lerp(.14,.21,run)*swing;
+        const brace=grounded && i===0 ? motion.crouch*(1-stride) : 0;
+        const swingAngle=.06+.81*brace+stride*lerp(.08,.32,run)+lerp(.35,.72,run)*swing;
+        const elbowAngle=-.27-1.07*brace-stride*lerp(.17,1.04,run)+lerp(.14,.21,run)*swing;
         const angle=lerp((fly ? .37 : swingAngle)+.28*h.guard,-PI/2-pitch-body.rotation.x,raised);
         base.swing=damp(base.swing,angle,raised ? 48 : 32,dt);
         base.bend=damp(base.bend,lerp((fly ? -.07 : elbowAngle)-h.guard,0,raised),40,dt);
         arm.rotation.set(base.swing,0,base.spread);
         elbow.rotation.set(base.bend,0,0);
-        jets[i].visible=fly && !diving;
-        if (jets[i].visible) jets[i].throttle(time,T.MathUtils.smoothstep(ironView.speed,10,46),i);
+        bootLights[i].visible=jets[i].visible=fly && !diving;
+        if (jets[i].visible) jets[i].throttle(time,motion.airDash?1.38:T.MathUtils.smoothstep(ironView.speed,10,46),i);
       }
+      motion.pose(legs,arms,torso,head,room);
       suit?.pose(strikes.hands,pitch,handCd,ironView.blend);
       contact.visible=hero.position.y-support<7;
       contact.position.set(hero.position.x,max(curbHeight,support)+.018,hero.position.z);
@@ -4130,8 +4229,8 @@
         swingPeak = max(swingTension, swingPeak - dt * .9);
         const maxSwg = overdriveTime > 0 ? 14.2 : 12.0;
         if (spideyVel.length() > maxSwg) spideyVel.setLength(maxSwg);
-        nextPos.x = clamp(nextPos.x, -260, 260);
-        nextPos.z = clamp(nextPos.z, -260, 260);
+        nextPos.x = clamp(nextPos.x, -314, 314);
+        nextPos.z = clamp(nextPos.z, -314, 314);
         if (!blocked(nextPos, .49)) p.copy(nextPos);
         else { wallRun = true; wallFaceDir.copy(hasInput ? moveDir : forwardFlat); wallClimbSpeed = 3.8 * boostMul; stopSwing(false); spideyVel.set(0, wallClimbSpeed, 0); }
         support = floorBelow(p);
@@ -4328,22 +4427,22 @@
         hold+=dt;
         if (hold>.35) fly=true;
       }
-      const fast=!auto && controls.held('boost');
+      motion.tick(dt,!wasAirborne && !fly,mouseR && !ironView.first,yaw,pitch);
+      const fast=!auto && motion.crouch<.1 && (fly ? motion.accelerating : !wasAirborne && controls.held('boost'));
       const down=!auto && controls.held('descend');
-      const f=Number(controls.held('forward'))-Number(controls.held('back'));
-      const r=Number(controls.held('right'))-Number(controls.held('left'));
-      const m=vec(r*cos(yaw)-f*sin(yaw),0,-f*cos(yaw)-r*sin(yaw));
-      const speed=diving?10:(fly?23:7)*(fast?2:1);
+      const m=motion.direction(vec(),yaw);
+      const az=yaw+motion.yaw, f=-m.x*sin(az)-m.z*cos(az);
+      const moving=m.lengthSq()>0;
+      const speed=diving?10:(fly?23:7-4*motion.crouch)*(fast?2:1);
       const p=hero.position;
-      const charging=fly && !diving && fast && m.lengthSq()>0;
+      const charging=fly && !diving && fast && !motion.airDash && moving;
       const oldX=p.x, oldZ=p.z;
-      m.normalize();
       // 两种视角共用飞行向量。水平附近留出死区，上升/下降键优先。
-      const elevation=fly && !diving && !climbing && !down && f
+      const elevation=fly && !diving && !motion.airDash && !climbing && !down && abs(f)>.001
         ? Math.sign(pitch)*max(0,abs(pitch)-.06) : 0;
-      const climbSpeed=sin(elevation)*speed*f/Math.max(1,Math.hypot(f,r));
+      const climbSpeed=sin(elevation)*speed*f;
       if(charging)damage.ram(chest(),speed*dt+.78,m);
-      move(p,auto ? m.copy(auto.motion).multiplyScalar(dt) : m.multiplyScalar(sqrt(speed*speed-climbSpeed*climbSpeed)*dt),.49);
+      move(p,motion.travel(m,sqrt(speed*speed-climbSpeed*climbSpeed),dt,auto),.49);
       // A thin canopy can catch the boots below the chest ray.
       if(charging && p.x===oldX && p.z===oldZ)
         damage.ram(vec(p.x,p.y+.001,p.z),speed*dt+.78,m.normalize());
@@ -4353,12 +4452,12 @@
         p.y=max(support,p.y+vy*dt);
       } else if(fly) {
         const nextY=clamp(p.y+(auto?auto.rise:climbing?14:down?-16:climbSpeed)*dt,support,200)
-        if(nextY<=p.y || !blocked(vec(p.x,nextY,p.z),.45)) p.y=nextY;
+        if(nextY<=p.y || !armorBlocked(vec(p.x,nextY,p.z),.45)) p.y=nextY;
       } else {
         vy-=19*dt;
         p.y=max(support,p.y+vy*dt);
       }
-      if(!fly&&vy>0&&p.y>oldY&&structure.blocked(p,.45)){p.y=oldY;vy=0}
+      if(!fly&&vy>0&&p.y>oldY&&armorBlocked(p,.45)){p.y=oldY;vy=0}
       if(p.y===support&&(!fly||down||diving||support<=.16)) {
         if(diving) hardLanding(p);
         else if(wasAirborne) audio.play('land');
@@ -4370,7 +4469,7 @@
       landingRing.scale.setScalar(.3+(.38-landingTime)*16);
       landingRing.material.opacity=landingTime*1.9;
       audio.thrust(fly && !diving,fast);
-      animateArmor(dt,auto ? auto.motion.lengthSq()>4 : !!(r||f),fast);
+      animateArmor(dt,auto ? auto.motion.lengthSq()>4 : moving,fast);
     }
 
     function followSpiderCamera(dt) {
@@ -4416,9 +4515,11 @@
       spidey.setVisible(distance > .12);
       return min(82,spideyFov);
     }
+    const viewForward=vec(), viewRotation=new T.Euler();
     function followCamera(dt = 1/60) {
       const targetFov = isSpidey() ? followSpiderCamera(dt) :
-        ironView.update(dt,{look:direction(),yaw,pitch,time,flying:fly,damage:damageFlash,
+        ironView.update(dt,{look:viewForward.set(0,0,-1).applyEuler(viewRotation.set(pitch+motion.pitch,yaw+motion.yaw,0,'YXZ')),
+          yaw:yaw+motion.yaw,pitch:pitch+motion.pitch,time,flying:fly,damage:damageFlash,crouch:motion.crouch,roll:motion.roll,nitro:motion.nitro,
           hands:strikes.hands});
       curCamFov = damp(curCamFov, targetFov, 9.5, dt);
       if (abs(camera.fov - curCamFov) > .05) {
@@ -4446,7 +4547,7 @@
       $('damage').style.opacity=max(.92*damageFlash,pulse);
       $('senseFlash').style.opacity=isSpidey()?senseFlashVal:0;
       $('dodgeFlash').style.opacity=dodgeFlashVal*.85;
-      $('boostFlash').style.opacity=isSpidey()?boostFlashVal*.78:0;
+      $('boostFlash').style.opacity=isSpidey()?boostFlashVal*.78:reducedMotion.matches?0:motion.nitro*.94;
       $('hitMark').style.opacity=hitFlash/.16;
       hudTimer-=dt;
       if (hudTimer>0) return;
@@ -4474,9 +4575,14 @@
           cooldown('overdrive', overdriveCd, OVERDRIVE_DELAY);
         }
       } else {
-        nanoSlots.forEach((slot,i)=>slot.classList.toggle('selected',nano.selected===i+1));
+        nanoSlots.forEach((slot,i)=>slot.classList.toggle('selected',i===2?nano.shieldOn:nano.selected===i+1));
         $('nanoTip').hidden=!nano.selected;
-        $('nanoTip').textContent=nano.tip;
+        $('nanoTip').textContent=nano.selected===1?'左键连斩 · '+controls.label('cleave')+' 重斩':nano.tip;
+        const value=Math.ceil(nano.repair?100*nano.repair:nano.durability);
+        $('guardLabel').textContent=(nano.repair?'修复 ':nano.shieldOn?'格挡 ':'护盾 ')+value+'%';
+        $('guardState').classList.toggle('repair',!!nano.repair);
+        $('guardState').style.setProperty('--remaining',value+'%');
+        $('stepState').textContent=motion.dash?(motion.airDash?'氮气闪避':'翻滚'):motion.cooldown?'闪避 '+motion.cooldown.toFixed(1)+'s':motion.crouch>.5?(gait.motion>.1?'蹲行':'单膝跪姿'):'闪避就绪';
         $('handLabel').textContent=nano.label;
         $('handHint').textContent=nano.status;
         $('palmHint').textContent=strikes.charging?'蓄能':handCd>0?'发射':'就绪';
@@ -4489,7 +4595,9 @@
           $('weaponState').textContent=salvo.active?salvo.status:beamTime>0?'胸口炮发射':
             strikes.punching?'装甲拳击':strikes.charging?'掌心蓄能':handCd>0?'掌心炮发射':nano.equipped?nano.label+' · '+nano.status:lock?'目标锁定':'掌心炮就绪';
         }
-        $('mode').textContent=diving?'快速降落':fly?'悬停 / 飞行':hero.position.y>support?'跳跃':support>0?'平台':'地面';
+        $('mode').textContent=diving?'快速降落':motion.airDash?'氮气闪避':
+          fly?(motion.accelerating && ironView.speed>1?'加速飞行':'悬停 / 飞行'):
+          hero.position.y>support?'跳跃':support>0?'平台':'地面';
         $('overdriveBadge').hidden = true;
         $('combo').style.opacity = '0';
       }
@@ -4503,6 +4611,7 @@
       // 交接立即取消未发出的攻击，已经离架的弹丸继续飞行。
       strikes.reset();
       nano.reset();
+      motion.reset();
       salvo.reset();
       if(!assist.active) controls.clear();
       firing=false;
@@ -4564,12 +4673,12 @@
           if (overdriveTime <= 0) spidey.setIronLegs(false);
         }
         const action=!isSpidey() && !finale.locked ?
-          strikes.tick(realDt,controls.held('palm'),firing && !nano.equipped,handCd,nano.attacking) : null;
-        if(action) nano.tick(realDt,firing,strikes.charging || strikes.punching || controls.held('palm') || action.shoot || handCd>.04);
+          strikes.tick(realDt,controls.held('palm'),firing && !nano.equipped,handCd,nano.attacking,nano.guarding) : null;
+        if(action) nano.tick(realDt,firing,strikes.charging || strikes.punching || controls.held('palm') || action.shoot || handCd>.04,fly || hero.position.y>support+.2,motion.dash && !motion.airDash);
         if(!finale.locked)updatePlayer(bulletTime > 0 ? realDt * .85 : dt);
         followCamera(realDt);
         if(!isSpidey()) {
-          if(action) nano.render(realDt,time);
+          if(action) nano.render(realDt,time,ironView.first?camera.quaternion:motion.aim);
           assist.update(realDt,ironView.first);
           if(!finale.locked) {
             if(assist.active) autoCombat(realDt);
@@ -4590,7 +4699,8 @@
         if (!isSpidey()) repairArmor(dt);
         structureDt+=dt;
         wreckage.update(dt);
-        crowd.update(dt);
+        traffic.update(dt,Math.max(1,levelSetting-loadTier));
+        crowd.update(dt,Math.max(1,levelSetting-loadTier),fly,firing);
         updateEffects(dt);
       }
       if(finale.locked)audio.thrust(false,false);
@@ -4602,10 +4712,12 @@
       finale.reset();
       wreckage.reset();
       crowd.reset();
+      traffic.reset();
       damage.reset();
       tracker.reset();
       ironView.reset();
-      nano.reset();
+      motion.reset();
+      nano.reset(true);
       strikes.reset();
       assist.reset();
       salvo.reset();
@@ -4723,18 +4835,36 @@
     addEventListener('mousemove',e=>{
       if (!active || finale.locked || !stats.panel.hidden) return;
       if (assist.active && (e.movementX || e.movementY)) togglePilot();
+      if(mouseR && !isSpidey() && !ironView.first && !firing && !nano.attacking){
+        motion.rotate(e.movementX,e.movementY,pitch);
+        return;
+      }
       yaw-=e.movementX*.002;
-      pitch=clamp(pitch-e.movementY*.002,-1,1);
+      pitch=clamp(pitch-e.movementY*.002,-1.2,1.18);
     });
     let mouseR = false;
+    function aimFromOrbit(){
+      if(isSpidey() || !(motion.yaw || motion.pitch))return;
+      yaw+=motion.yaw;pitch=clamp(pitch+motion.pitch,-1.2,1.18);
+      motion.releaseOrbit();
+    }
+    canvas.addEventListener('wheel',e=>{
+      if(!active || isSpidey() || ironView.first)return;
+      e.preventDefault();
+      ironView.zoom(e.deltaY*(e.deltaMode?32:1));
+    },{passive:false});
     addEventListener('contextmenu', e => { if (active) e.preventDefault(); });
     canvas.addEventListener('mousedown',e=>{
       if (!active) return;
-      if (assist.active && (e.button===0 || e.button===2)) togglePilot();
+      if (assist.active && e.button<=2) togglePilot();
+      if(e.button===1 && !isSpidey() && !finale.locked){
+        e.preventDefault();nano.guard(true);
+      }
       if (e.button===0) {
+        aimFromOrbit();
         if (!isSpidey() && !finale.locked && !controls.held('palm')) {
           if(nano.equipped) nano.press();
-          else strikes.startPunch();
+          else strikes.startPunch(nano.guarding);
         }
         firing=true;
       }
@@ -4745,6 +4875,7 @@
       if (!document.pointerLockElement) lockMouse();
     });
     addEventListener('mouseup',e=>{
+      if(e.button===1)nano.guard(false);
       if (e.button===0) firing=false;
       if (e.button===2) {
         mouseR=false;
@@ -4772,6 +4903,7 @@
       }
       const action=controls.press(e);
       if (!action) return;
+      if(['view','palm','beam','missile','cleave'].includes(action))aimFromOrbit();
       if (action==='view') {
         if (!isSpidey()) assist.view(ironView.toggle());
         return;
@@ -4792,7 +4924,13 @@
         return;
       }
       if (action==='palm' && !isSpidey()) strikes.arm();
+      if(action==='crouch' && !isSpidey() && !fly && hero.position.y<=support+.1)motion.toggle();
+      if(action==='cleave' && !isSpidey())nano.heavy();
       if (action==='boost' && isSpidey()) triggerDodge();
+      if(action==='boost' && !isSpidey() && !diving && motion.dodge(fly||hero.position.y>support+.15,yaw)){
+        dodgeInvuln=.245;
+        if(motion.airDash){fly=true;vy=0;}
+      }
       if (action==='jump') {
         hold=0;
         if (isSpidey()) {
@@ -4832,9 +4970,7 @@
       if (action==='missile' && missileCd<=0) missile();
       hudTimer=0;
     });
-    addEventListener('keyup',e=>{
-      controls.release(e.code);
-    });
+    addEventListener('keyup',e=>controls.release(e.code));
 
     let last=performance.now();
     addEventListener('resize', resize);
