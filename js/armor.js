@@ -197,7 +197,7 @@ function createGroundGait(T,body,legs) {
         footRotation.copy(body.quaternion).multiply(leg.quaternion).multiply(knee.quaternion);
         ankle.quaternion.copy(footRotation).invert();
         ankle.rotateY(this.turn);
-        ankle.rotateX(this.toe);
+        ankle.rotateX(this.toe+this.kneelToe);
       }
     };
   });
@@ -218,7 +218,7 @@ function createGroundGait(T,body,legs) {
       foot.turn=0;
     }
   }
-  function update(dt,hero,grounded,fast) {
+  function update(dt,hero,grounded,fast,crouch=0) {
     if (!grounded) {
       reset(hero.position);
       return 0;
@@ -278,7 +278,9 @@ function createGroundGait(T,body,legs) {
     const resume=smoothstep(resumed,0,resumeTime);
     const sway=lerp(cos(PI*fromPhase),cos(PI*phase),resume);
     const swing=lerp(sin(PI*fromPhase),sin(PI*phase),resume);
-    const tilt=blend*dirZ*lerp(.055,.28,run);
+    // 停稳后左膝落地、右靴前踏。恢复移动时过渡到低姿步态。
+    const kneel=crouch*(1-blend);
+    const tilt=.32*crouch+blend*dirZ*lerp(.055,.28,run);
     const pelvis=-lerp(.105,.155,run)*blend*swing*dirZ;
     const c=cos(pelvis), s=sin(pelvis), shift=-lerp(.04,.021,run)*sway*blend;
     body.rotation.set(tilt,pelvis,0);
@@ -292,7 +294,9 @@ function createGroundGait(T,body,legs) {
     const cushion=.016+.019*blend;
     const walkDrop=.022+swing*swing*(.06+.08*sway*sway);
     const runDrop=.105-.067*swing*swing;
-    let drop=cushion+blend*lerp(walkDrop,runDrop,run);
+    // 膝甲贴地时髋高约为腿长的 49%。按骨长缩放，兼容备用骨架。
+    const kneeDrop=hipHeight+restCorrection-length*.494;
+    let drop=lerp(cushion+.365*crouch+blend*lerp(walkDrop,runDrop,run),kneeDrop,kneel);
     for (const foot of feet) {
       const p=(phase+(foot.side<0?1:0))%2-1;
       const offset=foot.offset;
@@ -358,8 +362,14 @@ function createGroundGait(T,body,legs) {
       const pivot=foot.toe<0 ? foot.heel : foot.forefoot;
       const dz=foot.soleHeight*sin(foot.toe)+pivot*(1-cos(foot.toe));
       foot.height=offset.y+pivot*sin(foot.toe)+foot.soleHeight*(cos(foot.toe)-1);
-      const x=foot.stanceX+offset.x+dz*sin(foot.turn)-shift;
-      const z=offset.z+dz*cos(foot.turn);
+      const x=foot.stanceX+foot.side*.064*crouch+offset.x+dz*sin(foot.turn)-shift;
+      const rear=foot.side>0;
+      const z=lerp(offset.z+dz*cos(foot.turn),(rear?-.603:.502)*length,kneel);
+      if(rear){
+        // 收起脚跟，让靴尖支撑后脚；不要把踝关节求解到地面以下。
+        foot.height=lerp(foot.height,foot.forefoot*1.14-foot.soleHeight,kneel);
+      }
+      foot.kneelToe=rear?1.34*kneel:0;
       foot.lateral=x*c-z*s-foot.hipX;
       foot.forward=x*s+z*c;
       drop=max(drop,foot.requiredDrop(foot.lateral,foot.forward)-foot.height+cushion);

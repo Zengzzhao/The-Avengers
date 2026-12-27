@@ -9,16 +9,17 @@ function createIronAttacks(T, audio) {
     pending=false;
     for (const h of hands) for (const k of Object.keys(h)) h[k]=0;
   }
-  function tick(dt, held, mouse, cd, occupied=false) {
+  function tick(dt, held, mouse, cd, occupied=false,shield=false) {
     // 武器出招期间保留按下的掌心炮请求，收势后再蓄能。
     if(occupied) held=mouse=false;
     if (pending && !occupied && !punch && !priming) {
-      side=1-side;
+      side=shield?0:1-side;
       priming=Math.max(.14,cd);
       pending=false;
       audio.play('capacitor');
     }
-    if (mouse && !punch && !priming && !held && cd<.08) startPunch();
+    if(shield)side=fist=0;
+    if (mouse && !punch && !priming && !held && cd<.08) startPunch(shield);
     const before=punch;
     punch=Math.max(0,punch-dt);
     const shoot=priming>0 ? priming<=dt : held && !punch && cd<=0;
@@ -37,9 +38,9 @@ function createIronAttacks(T, audio) {
     }
     return {shoot, side, contact:before>.265 && punch<=.265};
   }
-  function startPunch() {
+  function startPunch(shield=false) {
     if (priming || punch || pending) return;
-    fist=1-fist;
+    fist=shield?0:1-fist;
     punch=.44;
     audio.play('swing');
   }

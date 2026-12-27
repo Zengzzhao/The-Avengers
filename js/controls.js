@@ -4,12 +4,12 @@ function createControls($) {
   const actions = {
     forward: ['前进', 'KeyW'], back: ['后退', 'KeyS'],
     left: ['左移', 'KeyA'], right: ['右移', 'KeyD'],
-    boost: ['加速', 'Shift'], jump: ['跳跃 / 飞行', 'Space'],
+    boost: ['闪避 / 地面冲刺', 'Shift'], accelerate: ['飞行加速', 'KeyE'], jump: ['跳跃 / 飞行', 'Space'],
     descend: ['下降', 'Control'], dive: ['快速降落', 'KeyF'],
     blade: ['纳米能量利刃', 'Digit1'], heavy: ['纳米重型能量炮', 'Digit2'], shield: ['纳米护盾', 'Digit3'],
     palm: ['掌心炮', 'KeyJ'], pilot: ['自动战斗', 'KeyP'],
     beam: ['胸口炮', 'KeyK'], missile: ['追踪导弹', 'KeyL'],
-    radar: ['敌人定位', 'KeyV'], view: ['切换视角', 'KeyC'], sound: ['切换声音', 'KeyM']
+    radar: ['敌人定位', 'KeyV'], view: ['切换视角', 'KeyB'], crouch:['蹲下', 'KeyC'], cleave:['利刃重斩','KeyQ'], sound: ['切换声音', 'KeyM']
   };
   const ids = Object.keys(actions);
   const defaults = Object.fromEntries(ids.map(id => [id, actions[id][1]]));
@@ -43,7 +43,7 @@ function createControls($) {
         Object.assign(saved,{palm:'KeyJ',beam:'KeyK',missile:'KeyL'});
         const used=new Set(['Digit1','Digit2','Digit3','KeyT','KeyJ','KeyK','KeyL']);
         for(const id of ids) {
-          if(['palm','beam','missile','blade','heavy','shield'].includes(id)) continue;
+          if(['palm','beam','missile','blade','heavy','shield','cleave','crouch','accelerate'].includes(id)) continue;
           if(!saved[id] || used.has(saved[id])) {
             saved[id]=[defaults[id],'KeyB','KeyN',...Object.keys(labels)].find(code=>
               !used.has(code) && !Object.values(saved).includes(code));
@@ -59,6 +59,12 @@ function createControls($) {
         if(old) saved[old]=[defaults[old],'KeyB','KeyN',...Object.keys(labels)].find(c=>
           !['Digit1','Digit2','Digit3','KeyT'].includes(c) && !Object.values(saved).includes(c));
         saved[id]=code;
+      }
+      // 已自定义的操作优先。只有旧版默认视角 C 自动迁移。
+      if(!saved.crouch && saved.view==='KeyC')delete saved.view;
+      for(const id of ['crouch','view','cleave','accelerate']){
+        if(!saved[id])saved[id]=[defaults[id],'KeyN','KeyG',...Object.keys(labels)].find(code=>
+          code!=='KeyT' && !Object.values(saved).includes(code));
       }
       const codes = ids.map(id => saved[id]);
       if (codes.every(code => typeof code === 'string' && Object.hasOwn(labels, code))

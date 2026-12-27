@@ -141,11 +141,13 @@ function createIronView({T, camera, hero, body, head, suit, scene, arms, glow, s
   const pivot = new T.Vector3(), eye = new T.Vector3(), offset = new T.Vector3();
   const desired = new T.Vector3(), spring = new T.Vector3(), previous = new T.Vector3();
   const ray = new T.Ray(), box = new T.Box3(), hit = new T.Vector3();
+  let distanceTarget=5.56, zoom=5.56;
   let first, progress, ready, clearance, speed, boost;
   function reset() {
     first = ready = hands.rig.visible = false;
     progress = speed = boost = 0;
     clearance = Infinity;
+    distanceTarget=zoom=5.56;
     visor.hidden = true;
   }
   reset();
@@ -172,7 +174,7 @@ function createIronView({T, camera, hero, body, head, suit, scene, arms, glow, s
     ray.at(Math.min(length,free,clearance),camera.position);
   }
 
-  function update(dt, {look, yaw, pitch, time, flying, damage, hands:states}) {
+  function update(dt, {look, yaw, pitch, time, flying, damage, crouch=0, roll, nitro, hands:states}) {
     const p=hero.position;
     const step = previous.distanceTo(p);
     if (step>6) { ready=false; clearance=Infinity; }
@@ -182,9 +184,10 @@ function createIronView({T, camera, hero, body, head, suit, scene, arms, glow, s
     progress = T.MathUtils.clamp(progress+(first ? dt : -dt)/.3,0,1);
     const blend = smoothstep(progress,0,1);
     pivot.copy(p);
-    pivot.y+=1.65;
+    pivot.y+=1.65-.64*crouch;
+    zoom=damp(zoom,distanceTarget,13,dt);
     desired.set(.78*Math.cos(yaw),.63,-.78*Math.sin(yaw))
-      .addScaledVector(look,-(5.56+2.1*boost)).add(pivot);
+      .addScaledVector(look,-(zoom+2.1*boost)).add(pivot);
     if (!ready) spring.copy(desired);
     // 限制横移和快速回头时的拖尾，鼠标视线始终与准星同步。
     spring.lerp(desired,1-Math.exp(-19*dt));
@@ -207,15 +210,18 @@ function createIronView({T, camera, hero, body, head, suit, scene, arms, glow, s
     desired.y=Math.max(.43,desired.y);
     collide(dt);
     camera.rotation.set(pitch,yaw,0,'YXZ');
+    // 沿翻滚方向的横轴旋转整圈，结束帧恢复原始准星方向。
+    if(first && !reducedMotion.matches)camera.quaternion.premultiply(roll);
     const distance=camera.position.distanceTo(pivot);
     body.visible = blend<.8 && distance>1.05 && (!progress || camera.position.distanceToSquared(offset)>.9);
     if (visor.hidden !== !progress) visor.hidden = !progress;
     const opacity=String(Math.round(blend*1000)/1000);
     if (visor.style.opacity!==opacity) visor.style.opacity=opacity;
     hands.pose(camera,time,states,body.visible ? 0 : smoothstep(blend,.76,1),flying,speed);
-    return 63 + (reducedMotion.matches ? 0 : boost*(7+3*blend));
+    return 63 + (reducedMotion.matches ? 0 : boost*(7+3*blend)+nitro*10);
   }
   return {
+    zoom(delta){distanceTarget=T.MathUtils.clamp(distanceTarget*Math.exp(delta*.001),2.2,12);},
     gauntlets:hands, reset, update, toggle(){first=!first;return first;},get first(){return first;},
     get speed(){return speed;},
     get visible(){return progress>0;},
