@@ -713,6 +713,19 @@
   <script src="./js/pedestrians.js"></script>
   <script src="./js/combat.js?v=2"></script>
   <script src="./js/thanos.js"></script>
+  <script src="./js/titan-fx/body.js"></script>
+  <script src="./js/titan-fx/blade.js"></script>
+  <script src="./js/titan-fx/timing.js"></script>
+  <script src="./js/titan-fx/dual.js"></script>
+  <script src="./js/titan-fx/common.js"></script>
+  <script src="./js/titan-fx/stones.js"></script>
+  <script src="./js/titan-fx/gemcast.js"></script>
+  <script src="./js/titan-fx/ring.js"></script>
+  <script src="./js/titan-fx/eye.js"></script>
+  <script src="./js/titan-fx/ward.js"></script>
+  <script src="./js/titan-fx/moon.js"></script>
+  <script src="./js/titan-fx/snap.js"></script>
+  <script src="./js/titan-fx/combat.js"></script>
   <script src="./js/titan-skills.js"></script>
   <script src="./js/captain.js"></script>
   <script src="./js/finale.js"></script>
@@ -748,6 +761,7 @@
     bootStage = '创建城市场景';
     const canvas = renderer.domElement;
     document.body.prepend(canvas);
+    renderer.localClippingEnabled=true;
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;
     renderer.shadowMap.enabled = true;
@@ -2637,6 +2651,7 @@
       const now = performance.now();
       const rDt = clamp((now - lastRenderNow) / 1000, 0, .05);
       lastRenderNow = now;
+      const titanFX=finale.paint();
       waterfront.update(time);
       atmosphere?.update(rDt, time || now * 0.001, high, menu);
       backdrop.material.color.copy(scene.fog.color).lerp(hemi.color,.4).multiplyScalar(.35+sun.intensity*.27);
@@ -2658,7 +2673,7 @@
         shadowTick=(collapsing?3:2)+loadTier;
       }
       const detail=levelSetting===3 && loadTier===0 && renderer.getPixelRatio()<=worldRatio*1.5;
-      atmosphere.renderFrame(high&&loadTier<3,structure.fx.heat,!reducedMotion.matches&&!menu,detail);
+      atmosphere.renderFrame(high&&loadTier<3,structure.fx.heat,!reducedMotion.matches&&!menu,detail,titanFX);
       stats();
       redraw = false;
     }
@@ -3973,7 +3988,7 @@
       }
     }
     const finale=createFinale({
-      T,scene,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,hurtPlayer,buildings,
+      T,scene,camera,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,hurtPlayer,buildings,
       captain,restore:restoreArmor,
       clearHostiles,flash,impact,audio,direction,$
     });

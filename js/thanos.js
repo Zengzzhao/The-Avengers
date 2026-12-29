@@ -36,8 +36,8 @@ function prepareThanos(T,asset,reflection) {
   const actions=new Map();
   for(const clip of asset.animations) {
     // 位置和飞行高度由追击逻辑负责，保留髋部起伏和根旋转。
-    clip.tracks=clip.tracks.filter(track=>track.name!=='Root.position');
-    actions.set(clip.name,clip);
+    const tracks=clip.tracks.filter(track=>track.name!=='Root.position');
+    actions.set(clip.name,new T.AnimationClip(clip.name,clip.duration,tracks));
   }
   let current,hold=0;
   function play(name,loop=false,rate=1) {
@@ -133,7 +133,7 @@ function prepareThanos(T,asset,reflection) {
     updateVisibility();
     if(current.getClip().name==='H10_Kneel_Flow' && current.paused)play('H12_Death_Flow');
   }
-  return {g,echo,pose,stone,cast,release,interrupt,reset,animateDeath,sample,
+  return {g,root,body,blade,clips:asset.animations,current:()=>current,echo,pose,stone,cast,release,interrupt,reset,animateDeath,sample,
     frames:name=>actions.get(name).duration*60,
     sword:()=>blade.getWorldPosition(new T.Vector3()),
     placeSword(p){

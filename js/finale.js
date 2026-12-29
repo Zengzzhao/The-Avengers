@@ -1,5 +1,5 @@
 // 最终战只使用模拟时间。异步加载只填充模型缓存，出场、施法、胜负都在主循环内推进。
-function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,captain,
+function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,captain,
                        hurtPlayer,restore,clearHostiles,flash,impact,audio,direction,$,buildings=[]}) {
   const stones=[
     ['空间',0x409fff,'传送门 · 留意蓝色出口',.85],
@@ -27,7 +27,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     $('stones').appendChild(gem);
     return gem;
   });
-  let model,enemy,loading=false,failed=false,retry=0,state='idle';
+  let visuals,model,enemy,loading=false,failed=false,retry=0,state='idle';
   let combat,moveSkill=null,sequence=0,gemAfter=0;
   let time=0,delay=0,step=0,phase=1,skill=null,stun=0,freeze=0,rewinds=0;
   let volley=0,notice='',noticeTime=0;
@@ -81,7 +81,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     if(base.y<3)base.y=curb(base)+.09;
     const edge=add(ring,base,color,r,.95,life);
     edge.rotation.x=Math.PI/2;
-    const globe=add(shell,p,color,r,.13,life);
+    const globe=add(shell,p,color,r,.036,life);
     globe.material.side=T.DoubleSide;
     return edge;
   }
@@ -107,6 +107,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     $('hud').removeAttribute('data-control');
   }
   function reset() {
+    visuals?.hide();
     clearEffects();
     captain.reset();
     $('ally').hidden=true;
@@ -382,8 +383,12 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     }
     const p=enemy.g.position;
     const sight=chestOfBoss().sub(chest()), distance=sight.length();
-    if(p.distanceTo(hero.position)>32 || damage.trace(chest(),sight.normalize(),distance)) {
-      const exit=destination(time,14);
+    // Keep the two long gauntlet casts in the player's sight line.
+    const facing=direction();
+    const finaleCast=phase===3&&sequence>=8;
+    const offscreen=finaleCast&&facing.dot(sight.clone().normalize())<.86;
+    if(offscreen || p.distanceTo(hero.position)>32 || damage.trace(chest(),sight.normalize(),distance)) {
+      const exit=destination(finaleCast?Math.atan2(facing.x,facing.z):time,14);
       portal(p,.58);portal(exit,.85);
       p.copy(exit);
       enemy.air=p.y>curb(p)+.4;
@@ -488,7 +493,12 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     } else hint.textContent=noticeTime>0?notice:'锁定真身 · 躲避弹幕';
     return '';
   }
-  return {preload,begin,defeat,update,hud,reset,canRevive,revive,receive,
+  function paint(){
+    if(!enemy||!camera||state==='idle'||state==='waiting')return;
+    visuals??=createTitanFX(T,scene,camera,model,hero);
+    return visuals.update(phase,moveSkill,skill);
+  }
+  return {paint,preload,begin,defeat,update,hud,reset,canRevive,revive,receive,
     get danger(){return moveSkill?.radius>0 ? moveSkill : skill?.radius>0 ? skill : null},
     get locked(){return stun>0 || freeze>0},
     get frozen(){return freeze>0},

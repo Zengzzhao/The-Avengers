@@ -375,6 +375,10 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
   const quadGeo = new T.PlaneGeometry(2, 2);
   const quadCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
+  // The blade pressure map and the depth-limited funnel share a reduced-size target.
+  const airRT=new T.WebGLRenderTarget(2,2,{type:rtType,depthBuffer:false});
+  const airQuad=new T.Mesh(quadGeo);
+  airQuad.frustumCulled=false;
   const brightMat = new T.ShaderMaterial({
     uniforms: { tScene: { value: mainRT.texture }, threshold: { value: liveState.bloomThreshold } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
@@ -409,16 +413,47 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       tBloom: { value: brightRT.texture },
       depthMap:{value:mainRT.depthTexture}, heat:{value:new T.Vector4()},
       reprojection:{value:new T.Matrix4()}, detail:{value:true},
+      titan:{value:new T.Vector4()}, titanWarp:{value:new T.Vector4()},
+      portals:{value:Array.from({length:4},()=>new T.Vector4())},
+      axes:{value:Array.from({length:4},()=>new T.Vector4())},
+      airMap:{value:airRT.texture},airMode:{value:0},
       strength: { value: liveState.bloomStrength }
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
     fragmentShader: `
       uniform sampler2D tScene, tBloom,depthMap; uniform float strength;
       uniform mat4 reprojection; uniform bool detail;
-      uniform vec4 heat;
+      uniform vec4 heat,titan,titanWarp,portals[4],axes[4];
+      uniform int airMode;
+      uniform sampler2D airMap;
+      float bell(float x){return exp(-x*x);}
+      vec2 portalOffset(vec2 v){
+        vec2 d=v-titanWarp.xy;
+        vec2 aspect=vec2(float(textureSize(tScene,0).x)/float(textureSize(tScene,0).y),1.);
+        vec2 shift=normalize(d+.000001)*titanWarp.w*bell((length(d*aspect)-titanWarp.z)*33.)/aspect;
+        for(int i=0;i<4;i++){
+          vec4 h=portals[i];
+          if(h.w<=.0001)continue;
+          vec2 a=axes[i].xy,b=axes[i].zw,off=v-h.xy;
+          float det=a.x*b.y-a.y*b.x;
+          if(abs(det)<.00001)continue;
+          vec2 p=vec2(b.y*off.x-b.x*off.y,a.x*off.y-a.y*off.x)/det;
+          float r=length(p);
+          if(r>1.55||r<.41)continue;
+          float angle=atan(p.y,p.x),time=titan.z;
+          float noise=sin(9.*angle+21.*r-6.*time)+sin(angle*15.-time*7.3);
+          vec2 q=p*(.036+.014*noise)+vec2(-p.y,p.x)*(.04+.036*sin(time*4.+r*19.));
+          shift+=(q.x*a+q.y*b)*h.w*bell((r-1.03)*4.3);
+        }
+        return clamp(shift,vec2(-.025),vec2(.025));
+      }
       float linearDepth(float z){return .09/(1.-z*(1.-.09/1550.));} varying vec2 vUv;
       void main() {
         vec2 uv=vUv;
+        vec4 air=vec4(0.);
+        if(airMode>0)air=texture2D(airMap,uv);
+        if(airMode==1)uv+=clamp(air.xy,vec2(-.018),vec2(.018));
+        if(titan.w>0.)uv+=portalOffset(uv);
         vec2 delta=uv-heat.xy;
         float r=length(delta);
         if(heat.w>.01 && r<heat.z){
@@ -446,6 +481,13 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
           }
         }
         vec3 glow = strength>0. ? texture2D(tBloom, vUv).rgb : vec3(0.);
+        if(airMode==1)base=base*(1.+.35*air.a)+vec3(.064,.098,.12)*air.z+vec3(.078,.123,.159)*air.a;
+        if(airMode==2)base=base*(1.-.73*air.a)+air.rgb;
+        if(titan.x+titan.y>0.){
+          float edge=dot(vUv-.5,vUv-.5);
+          float luminous=smoothstep(.85,2.5,max(base.r,max(base.g,base.b)));
+          base*=1.-(1.-luminous)*min(.85,titan.x*(.16+.56*edge)+titan.y*.66);
+        }
         gl_FragColor = vec4(base + glow * strength, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -641,12 +683,12 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     try { drawShadows(lights,root,view); }
     finally { view.layers.mask=mask; }
   };
-  function renderFrame(useBloom,heat,motion,detail) {
+  function renderFrame(useBloom,heat,motion,detail,fx) {
     const mask=camera.layers.mask, clear=renderer.autoClear;
     const updateMatrices=scene.matrixWorldAutoUpdate, cityVisible=sceneRoot.visible;
     try {
       camera.layers.set(0);
-      drawWorld(useBloom,heat,motion,detail);
+      drawWorld(useBloom,heat,motion,detail,fx);
       scene.matrixWorldAutoUpdate=false;
       sceneRoot.visible=false;
       camera.layers.set(1);
@@ -659,7 +701,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       scene.matrixWorldAutoUpdate=updateMatrices;
     }
   }
-  function drawWorld(useBloom,heat,motion,detail) {
+  function drawWorld(useBloom,heat,motion,detail,fx) {
     renderer.setRenderTarget(mainRT);
     renderer.render(scene, camera);
 
@@ -672,7 +714,26 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     if(q.w>0)q.set(q.x/q.w*.5+.5,q.y/q.w*.5+.5,min(.4,6/q.w),heat.w)
     else q.w=0
     u.detail.value=detail;
-    u.strength.value=useBloom ? liveState.bloomStrength : 0;
+    const power=min(1,max(0,fx?.charge||0,fx?.attack||0));
+    const post=motion&&fx?.post;
+    u.titan.value.set(power,fx?.dim||0,fx?.clock||0,post?1:0);
+    if(post){
+      u.titanWarp.value.copy(post.warpAt.value);
+      for(let i=0;i<4;i++){
+        u.portals.value[i].copy(post.portalsV.value[i]);
+        u.axes.value[i].copy(post.ringV.value[i]);
+      }
+    }
+    const air=fx?.air;
+    u.airMode.value=air&&(air.mode===2||motion&&useFloat)?air.mode:0;
+    if(u.airMode.value){
+      airRT.setSize(bloomW*2,bloomH*2);
+      airQuad.material=air.material;
+      if(air.mode===2)air.material.uniforms.rawZ.value=mainRT.depthTexture;
+      renderer.setRenderTarget(airRT);
+      renderer.render(airQuad,quadCam);
+    }
+    u.strength.value=useBloom ? liveState.bloomStrength+.17*power : 0;
     if(useBloom) {
       // 提取高亮
       renderer.setRenderTarget(brightRT);

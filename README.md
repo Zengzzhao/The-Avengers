@@ -92,11 +92,12 @@ python3 -m http.server 8000 --bind 127.0.0.1
 
 模型来自 Titan_Clean_02，位于 [assets/thanos/](./assets/thanos/)。两个 glTF 入口共享同一份角色数据，目录合计 93.34 MB（按 1 MB = 1,000,000 字节计算）。
 
-- **实战** 加载 [duel.gltf](./assets/thanos/duel.gltf)、`duel.bin` 和 `combat.bin`，合计 50.31 MB。共 146 段动画，含原包 29 招涉及的全部 113 段动作。命中、落空、空战、打断等分支按战况选择。实战使用游戏自己的碰撞、特效和音效，按原动作帧同步，第一、二阶段加快播放。
+- **实战** 加载 [duel.gltf](./assets/thanos/duel.gltf)、`duel.bin` 和 `combat.bin`，合计 50.31 MB。共 146 段动画，含原包 29 招涉及的全部 113 段动作。命中、落空、空战、打断等分支按战况选择。按原动作帧同步，第一、二阶段加快播放。
+- **战斗特效** [js/titan-fx/](./js/titan-fx/) 约 3.76 MB，移植自 Titan_Clean_02 的角色、双刃剑、双石和六石演示。保留游戏的镜头、伤害判定、危险区提示与音效。技能按当前动作帧采样，在实战中跟随角色朝向、投剑位置和碎月落点。屏幕折射受动态效果设置和浮点渲染支持影响。
 - **完整动作库** 导入 [library.gltf](./assets/thanos/library.gltf)，同目录需保留 `duel.bin`、`combat.bin` 和 `library.bin`。包含双刃剑和原顺序的 908 段动作。每段动画的 `extras` 记录中文名称、帧率、循环标志和事件。
 - **原始素材** [原包分卷及还原说明](./archive/Titan_Clean_02/) 包含完整的 410,880,043 字节 ZIP，可离线还原独立演示、特效脚本、拟音和源模型。部署游戏时可省略 `archive/`。
-- **挂点** `Titan` 节点的 `extras.stoneVertices` 按上表顺序记录六颗宝石的蒙皮顶点索引。再次减面或重排顶点时需同步更新索引。
-- **回归测试** 启动本地服务器后打开 [tests/titan.html](./tests/titan.html)。测试使用实战模型和战斗循环，以模拟输入跑完地面与空中两局，检查出招、打断、复活、胜利和清场。
+- **挂点** `Titan` 节点的 `extras.stoneVertices` 按上表顺序记录六颗宝石的蒙皮顶点索引。再次减面或重排顶点时需同步更新索引和 [body.js](./js/titan-fx/body.js) 的原网格挂点映射。
+- **回归测试** 启动本地服务器后打开 [tests/titan.html](./tests/titan.html)。测试使用实战模型和战斗循环，以模拟输入跑完地面与空中两局，检查出招、特效采样、打断、复活、胜利和清场。
 
 ## 操作指南
 
@@ -171,7 +172,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | 快速降落与着陆反馈 | `floorBelow()`、`hardLanding()` |
 | 飞行速度与跟随镜头 | `updatePlayer()`、`followCamera()`、[js/iron-view.js](./js/iron-view.js) |
 | 敌人出生点、巨兽追踪和冲锋 | `spawns`、[js/combat.js](./js/combat.js) |
-| 灭霸骨骼、29 招、六颗宝石与阶段切换 | [js/thanos.js](./js/thanos.js)、[js/titan-skills.js](./js/titan-skills.js)、[js/finale.js](./js/finale.js) |
+| 灭霸骨骼、29 招、六颗宝石与阶段切换 | [js/thanos.js](./js/thanos.js)、[js/titan-skills.js](./js/titan-skills.js)、[特效](./js/titan-fx/)、[js/finale.js](./js/finale.js) |
 | 美国队长的跟随、投掷和召回 | [js/captain.js](./js/captain.js) |
 | 装甲修复延迟与恢复速度 | `REPAIR_DELAY`、`REPAIR_RATE`、`repairArmor()` |
 | 爆炸、坠落和地面碰撞 | [js/wreckage.js](./js/wreckage.js) |

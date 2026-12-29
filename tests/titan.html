@@ -6,6 +6,19 @@
 <pre id="result">正在加载实战模型…</pre>
 <script src="vendor/three.r170.min.js"></script>
 <script src="js/thanos.js"></script>
+<script src="js/titan-fx/body.js"></script>
+<script src="js/titan-fx/blade.js"></script>
+<script src="js/titan-fx/timing.js"></script>
+<script src="js/titan-fx/dual.js"></script>
+<script src="js/titan-fx/common.js"></script>
+<script src="js/titan-fx/stones.js"></script>
+<script src="js/titan-fx/gemcast.js"></script>
+<script src="js/titan-fx/ring.js"></script>
+<script src="js/titan-fx/eye.js"></script>
+<script src="js/titan-fx/ward.js"></script>
+<script src="js/titan-fx/moon.js"></script>
+<script src="js/titan-fx/snap.js"></script>
+<script src="js/titan-fx/combat.js"></script>
 <script src="js/titan-skills.js"></script>
 <script src="js/finale.js"></script>
 <script>
@@ -19,7 +32,9 @@ async function test(){
   const enemies=[], hero={position:v()}, noop=()=>{};
   const moves=new Set(), clips=new Set(), transitions=new Set(), stones=new Set();
   const prepare=prepareThanos, factory=createTitanSkills;
-  let damage=0, collapses=0;
+  const camera=new T.PerspectiveCamera(60,16/9,.09,1550);
+  const painted=new Set();
+  let damage=0, collapses=0, active;
   window.prepareThanos=(...args)=>{
     const model=prepare(...args), cast=model.cast;
     model.cast=(id,...rest)=>{stones.add(id);cast(id,...rest)};
@@ -35,6 +50,7 @@ async function test(){
     };
     combat.update=(s,...rest)=>{
       const done=update(s,...rest);
+      active=done?null:s;
       clips.add(s.clip);
       return done;
     };
@@ -42,7 +58,7 @@ async function test(){
   };
   const check=p=>assert(p.toArray().every(Number.isFinite),'非有限坐标');
   const duel=createFinale({
-    T,scene,enemies,hero,$,reflection:null,chest:()=>hero.position.clone().add(v(0,1.65,0)),
+    T,scene,camera,enemies,hero,$,reflection:null,chest:()=>hero.position.clone().add(v(0,1.65,0)),
     damage:{trace:()=>null,ram:noop,blast:noop,structure:{damage(){collapses++}}},
     buildings:Array.from({length:12},(_,x)=>({x,z:4,walls:[{}]})),
     curb:()=>0,blocked:()=>false,move:(p,d)=>p.add(d),shoot:(_,p,d)=>{check(p);check(d)},
@@ -52,7 +68,7 @@ async function test(){
   for(const airborne of [false,true]){
     hero.position.set(0,airborne?14:0,0);
     for(const set of [moves,clips,transitions,stones])set.clear();
-    damage=collapses=0;
+    damage=collapses=0;active=null;painted.clear();
     duel.begin();
     for(let i=0;i<500&&!enemies.length;i++){
       duel.update(.1);
@@ -61,8 +77,22 @@ async function test(){
     const boss=enemies[0];
     assert(boss?.hp===3600,'入场失败 '+duel.hud());
     for(let i=0;i<15000&&boss.hp>0;i++){
-      if(i===1580&&airborne)assert(duel.revive()&&!duel.canRevive(),'复活次数');
+      if(i===1580&&airborne){
+        assert(duel.revive()&&!duel.canRevive(),'复活次数');
+        active=null;
+      }
       duel.update(1/30);
+      if(i%16===0||active&&!painted.has(active.name)){
+        camera.position.copy(hero.position).add(v(0,3,-4));
+        camera.lookAt(boss.g.position);
+        const cue=duel.paint();
+        if(active&&!active.transition){
+          assert(Number.isFinite(cue.charge),active.clip+' 缺少特效 '+active.frame+' '+i);
+          painted.add(active.name);
+        }
+        const group=scene.getObjectByName('Titan | combat FX');
+        group.traverseVisible(o=>{check(o.position);check(o.scale);check(o.quaternion)});
+      }
       if(i%5===0){
         duel.hud();
         for(const o of scene.children[0].children){check(o.position);check(o.scale);check(o.quaternion)}
@@ -72,19 +102,23 @@ async function test(){
       check(boss.g.position);
     }
     assert(!boss.hp&&damage>0,'战斗未结束或未造成伤害');
-    assert(moves.size===29&&transitions.size===2&&stones.size===6,'技能或过场缺失');
+    assert(painted.size===29&&moves.size===29&&transitions.size===2&&stones.size===6,'技能或过场缺失');
     assert(clips.has(airborne?'P2_02_AirRift_Hit':'P2_02_Rift_Hit'),'瞬斩分支');
     if(airborne){
       assert(clips.has('P3_10_Snap_Break')&&!collapses,'响指打断');
       assert(clips.has('P3_06_Rewind_Break')&&clips.has('P2_08_Relay_Crack1'),'引导打断');
     }else assert(collapses===6,'响指应破坏六栋建筑');
     duel.defeat();
-    for(let i=0;i<300;i++)duel.update(1/30);
+    for(let i=0;i<300;i++){
+      duel.update(1/30);
+      if(i%15===0)duel.paint();
+    }
     assert(duel.won,'落败');
     duel.reset();
+    assert(!scene.getObjectByName("Titan | combat FX").visible,"特效未清除");
     assert(!duel.won&&!enemies.length&&!scene.children[0].children.length,'清场');
   }
-  output.textContent='通过 · 地面与空中各 29 招、2 次觉醒、6 种宝石、响指释放与打断、复活、胜利和重开';
+  output.textContent='通过 · 地面与空中各 29 招及特效、2 次觉醒、6 种宝石、响指释放与打断、复活、胜利和重开';
 }
 test().catch(error=>{output.textContent=error.stack;console.error(error)});
 </script>

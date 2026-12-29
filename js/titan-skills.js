@@ -6,8 +6,8 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
   const ice=0x64e6ff, blue=0x508aff, purple=0xca68ff, red=0xff394c;
   const green=0x41ffa2, gold=0xffdf53, orange=0xff8137, white=0xfffaff;
   const colors=[blue,gold,red,purple,green,orange];
-  const rock=new T.IcosahedronGeometry(1,0), cube=new T.BoxGeometry(1,1,1);
-  const arc=new T.TorusGeometry(1,.045,6,36,Math.PI*.78);
+  const rock=new T.IcosahedronGeometry(1,0);
+  const arc=new T.TorusGeometry(1,.034,8,36,Math.PI*.78);
   const wave=new T.TorusGeometry(1,.024,8,80,Math.PI*2-1.14);
   const flying=[], animated=[];
   const clamp=x=>Math.min(1,Math.max(0,x));
@@ -47,7 +47,24 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
     }
   }
   function crescent(from,d,c,amount=9,size=1.6,roll=0) {
-    const o=add(arc,from,c,size,.98,1.9);
+    // The projectile remains visible beyond the authored close-range blade trail.
+    const o=add(arc,from,c,size,.93,1.9);
+    o.material.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec2 crescentUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        crescentUV=uv;
+        float arcWidth=sin(3.141593*uv.x);
+        transformed-=normal*.034*(1.-arcWidth);
+      `);
+      shader.fragmentShader='varying vec2 crescentUV;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float u=crescentUV.x;
+        float ridge=pow(abs(sin(6.283185*crescentUV.y)),6.);
+        float arcHeat=pow(max(0.,sin(3.14159*u)),.55);
+        outgoingLight=mix(outgoingLight,vec3(1.),.65*ridge)*(.75+1.8*ridge);
+        diffuseColor.a*=arcHeat;
+        #include <opaque_fragment>
+      `);
+    };
     o.quaternion.setFromUnitVectors(v(0,0,1),d);
     o.rotateZ(roll-Math.PI*.39);
     flying.push({o,d,amount,size});
@@ -110,6 +127,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
     const bearing=flat(chest().sub(pos));
     const facing=s.dir.dot(bearing);
     if(facing<.18)return amount;
+    s.lastBlock=s.frame;
     if(!ally) {
       if(s.guard==='ward') {
         if(facing<.72) {
@@ -128,23 +146,10 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
     return 0;
   }
   function guard(s,kind,limit) {
-    s.guard=kind;s.limit=limit;
-    const p=point(center(),s.dir,1.6);
-    const rim=add(ring,p,s.color,2.9,.88);
-    rim.quaternion.setFromUnitVectors(v(0,0,1),s.dir);
-    const shield=add(shell,p,s.color,1,.21);
-    shield.scale.set(2.9,2.9,.16);
-    shield.quaternion.copy(rim.quaternion);
-    s.screen=[rim,shield];
-    for(let i=0;i<12;i++) {
-      const a=i*Math.PI/6;
-      s.screen.push(add(rock,point(p,s.side,2.83*Math.cos(a)).addScaledVector(up,2.83*Math.sin(a)),white,.15,.95));
-    }
+    s.guard=kind;s.limit=limit;s.raised=s.frame;
   }
   function lower(s) {
     s.guard=null;
-    for(const o of s.screen||[])o.userData.life=0;
-    s.screen=null;
   }
   function relocate(p) {
     if(blocked(p,1.18)||blocked(point(p,up,3.5),1.18))return false;
@@ -238,6 +243,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
   function shieldBreak(s,clip,frame) {
     impact(model.sword(),true);
     cancel(s,clip,frame);
+    s.breakAt=frame;
   }
   function shock(s,a,r,dir) {
     const o=add(wave,a,s.color,.1,.95,.58);
@@ -522,17 +528,6 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
           if(!sides.length)return cancel(s,'P3_03_Street_Cancel',204);
           s.window=point(s.p,s.side,4*sides[0]);
           zone(s.window,2.55,ice,140/s.fps);
-          for(let x=-4;x<=4;x++)for(let y=-1;y<=2;y++) {
-            const b=point(point(s.p,s.side,x*2),up,y*2);
-            if(b.distanceTo(s.window)<2.6)continue;
-            const brick=add(cube,b,red,1,.65,168/s.fps);
-            brick.scale.set(1.94,1.94,1.2);
-            brick.rotation.y=enemy.g.rotation.y;
-            animate(brick,168/s.fps,t=>{
-              brick.position.copy(b).addScaledVector(s.dir,Math.min(0,(t*168-140)*.23));
-              brick.position.y+=Math.max(0,1-t*1.55)*7;
-            });
-          }
         }
         if(at(290)){
           const p=chest(), d=p.clone().sub(s.p);
@@ -685,24 +680,20 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
             const a=point(s.safe,s.side,2.7*k);
             line(point(a,s.dir,-21),point(a,s.dir,21),ice,.13,.99,276/s.fps);
           }
+          s.ruby=point(center(),up,1.7);
           s.moons=[0,1,2].map(i=>{
             const p=point(s.safe,s.side,(i===1?1:-1)*sides[0]*(i===2?15:7));
             const r=i===2?5.5:4.3;
             const end=384+48*i;
             const edge=zone(p,r,red,(end-204)/s.fps);
-            const o=add(rock,p,red,r,.74,(end-204)/s.fps);
-            animate(o,(end-204)/s.fps,t=>{
-              o.position.y=p.y+25*(1-t**6);
-              o.rotation.set(t*4,i+t*2,0);
-            });
-            return {p,o,edge,r,end};
+            return {p,edge,r,end};
           });
         }
         if(s.moons && !s.cracked && s.frame<384){
-          marker(s,point(center(),up,1.7),2,'moon');
+          marker(s,s.ruby,2,'moon');
           if(s.progress>=2){
-            branch(s,'P3_09_Moon_Crack');s.cracked=true;
-            s.moons[0].o.userData.life=s.moons[0].edge.userData.life=0;
+            branch(s,'P3_09_Moon_Crack');s.cracked=true;s.crackFrame=s.frame;
+            s.moons[0].edge.userData.life=0;
             unmark(s);burst(center(),red,4);
           }
         }
@@ -818,14 +809,6 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
     model.sample(s.clip,s.frame,dt);
     if(!s.cancelled)s.run(s,at);
     if(s.clip!==last)model.sample(s.clip,s.frame,0);
-    if(s.phase<3 && !s.transition && !s.cancelled && !s.guard) {
-      const tips=model.tips();
-      if(s.tips)tips.forEach((p,i)=>{
-        const dist=p.distanceTo(s.tips[i]);
-        if(dist>.16&&dist<6)line(s.tips[i],p,s.color,.06,.86,.09);
-      });
-      s.tips=tips;
-    }
     if(s.core&&Math.floor(s.frame/6)!==Math.floor(s.prev/6))flash(enemy.weak,s.color,2.7,.14);
     s.prev=s.frame;
     if(s.frame<s.end)return false;
