@@ -228,9 +228,9 @@ function createDamageSystem({
     ramTime -= dt;
     structure.update(dt);
   }
-  function reset() {
+  function reset(city=true) {
     street.reset();
-    structure.reset();
+    structure.reset(city);
     ramTime = decals.length = rim.count = marks.count = 0;
     marks.visible = rim.visible = false;
     refresh();

@@ -23,6 +23,7 @@ function createCaptain({T,scene,hero,reflection,damage,curb,floorBelow,move,bloc
     new T.GLTFLoader().loadAsync('./assets/captain.glb').then(({scene:root})=>{
       root.traverse(o=>{
         if(!o.isMesh)return;
+        o.layers.set(1);
         o.castShadow=o.receiveShadow=true;
         o.material.envMap=reflection;
         o.material.envMapIntensity=.84;
@@ -74,7 +75,7 @@ function createCaptain({T,scene,hero,reflection,damage,curb,floorBelow,move,bloc
     const eye=p.clone().add(v(0,1.8)), ray=center.sub(eye), length=ray.length();
     const hidden=damage.trace(eye,ray.normalize(),length);
     stuck=hidden?stuck+dt:0;
-    if(!flight && !windup && (stuck>1.4 || p.distanceTo(hero.position)>36)) {
+    if(!flight && !windup && (stuck>1.4 || Math.hypot(p.x-hero.position.x,p.z-hero.position.z)>36)) {
       side*=-1;
       join(boss,destination);
     }
@@ -87,7 +88,7 @@ function createCaptain({T,scene,hero,reflection,damage,curb,floorBelow,move,bloc
       hop+=dt*10;
     } else hop=0;
     const floor=Math.max(curb(p),floorBelow(p));
-    const height=Math.max(floor,hero.position.y);
+    const height=floor;
     const to=p.clone();
     to.y+=T.MathUtils.clamp(height-p.y,-18*dt,18*dt);
     if(!blocked(to,.48))p.y=to.y;

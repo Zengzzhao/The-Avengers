@@ -113,6 +113,17 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     sunHaloColor:[1.,.93,.82],sunDiskColor:[1.,1.,.97],windowMood:.27,
     steamOpacity:.08,streetRough:.53,streetEnv:.84,bloomStrength:.13
   };
+  PRESETS.titan = {
+    ...PRESETS.sunset,id:'titan',label:'泰坦余烬',
+    daylight:new T.Vector3(-.6,.83,.28).normalize(),
+    sunDir:new T.Vector3(.39,.295,-1).normalize(),
+    sunColor:0xffd39c,sunIntensity:3.95,fillColor:0xbe9aff,fillIntensity:.92,
+    hemiSky:0xe6ccff,hemiGround:0x6c426a,hemiIntensity:1.24,
+    horizon:[.79,.29,.16],horizonSun:[1.15,.6,.24],midSky:[.21,.066,.32],
+    zenith:[.024,.008,.084],cloudTint:[.62,.24,.48],cloudShade:[.125,.043,.22],
+    groundHaze:[.52,.19,.31],sunHaloColor:[1.,.46,.14],sunDiskAmt:0,starAmt:1.25,
+    fogColor:0x925277,fogDensity:.00172,bloomStrength:.24
+  };
   const ORDER = ['day','sunset', 'rain', 'dawn'];
 
   let currentId = 'day';
@@ -224,6 +235,11 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
         c += sunHaloColor * (0.28 * exp(-5.6 * d) + 0.42 * exp(-18.0 * d)) * (0.45 + 0.55 * sunDiskAmt);
         c += sunDiskColor * (0.55 * exp(-54.0 * d) + 0.98 * (1.0 - smoothstep(0.011, 0.015, d))) * sunDiskAmt;
 
+        if(sunDiskAmt<.01){
+          float rim=abs(d-.102);
+          c=mix(vec3(.043,.009,.058),c,smoothstep(.10,.104,d));
+          c+=vec3(1.,.48,.13)*(.54*exp(-42.*rim)+2.*exp(-530.*rim));
+        }
         c = mix(groundHaze, c, smoothstep(-0.08, 0.04, v.y));
         gl_FragColor = vec4(c, 1.);
       }`
@@ -368,7 +384,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
   const mainRT = new T.WebGLRenderTarget(4, 4, { type: rtType, samples: 0 });
   mainRT.depthTexture=new T.DepthTexture(4,4);
   const previousVP=new T.Matrix4(),vp=new T.Matrix4();
-  let history=false;
+  let history=false,closeUp=false;
   const brightRT = new T.WebGLRenderTarget(2, 2, { type: rtType, depthBuffer:false });
   const blurRT = new T.WebGLRenderTarget(2, 2, { type: rtType, depthBuffer:false });
 
@@ -412,6 +428,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       tScene: { value: mainRT.texture },
       tBloom: { value: brightRT.texture },
       depthMap:{value:mainRT.depthTexture}, heat:{value:new T.Vector4()},
+      ash:{value:0},dustField:{value:cloudNoise},eye:{value:camera.position},inverseVP:{value:new T.Matrix4()},
       reprojection:{value:new T.Matrix4()}, detail:{value:true},
       titan:{value:new T.Vector4()}, titanWarp:{value:new T.Vector4()},
       portals:{value:Array.from({length:4},()=>new T.Vector4())},
@@ -422,7 +439,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
     fragmentShader: `
       uniform sampler2D tScene, tBloom,depthMap; uniform float strength;
-      uniform mat4 reprojection; uniform bool detail;
+      uniform float ash; uniform vec3 eye; uniform sampler2D dustField; uniform mat4 inverseVP; uniform mat4 reprojection; uniform bool detail;
       uniform vec4 heat,titan,titanWarp,portals[4],axes[4];
       uniform int airMode;
       uniform sampler2D airMap;
@@ -488,7 +505,26 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
           float luminous=smoothstep(.85,2.5,max(base.r,max(base.g,base.b)));
           base*=1.-(1.-luminous)*min(.85,titan.x*(.16+.56*edge)+titan.y*.66);
         }
-        gl_FragColor = vec4(base + glow * strength, 1.);
+        base+=glow*strength;
+        if(ash>0.){
+          vec4 q=inverseVP*vec4(uv*2.-1.,z*2.-1.,1.);
+          vec3 p=q.xyz/q.w;
+          // 沿视线与地面的交点采样尘云。已灰化的区域不再保留原建筑的轮廓。
+          vec2 ground=eye.xz+(p.xz-eye.xz)*eye.y/max(.01,eye.y-p.y);
+          float radius=length(ground);
+          float cloud=texture2D(dustField,ground*.005+ash*.08).r;
+          float detailNoise=texture2D(dustField,ground*.028-ash*.21).r;
+          float noise=cloud*.74+detailNoise*.26;
+          float front=ash*480.-length(p.xz)+p.y*.22+(noise-.5)*42.-20.;
+          float dust=smoothstep(-9.,18.,front)*(1.-step(.99999,z));
+          vec3 veil=mix(vec3(.04,.008,.09),vec3(.61,.21,.48),smoothstep(.25,.75,noise));
+          float wave=abs(radius-ash*394.);
+          veil+=vec3(1.,.48,.19)*(1.55*exp(-.33*wave)+noise*exp(-.04*wave));
+          base=mix(base,veil,dust);
+          base+=vec3(1.5,.68,.14)*exp(-.09*abs(front));
+          base=mix(base,vec3(1.55,.88,1.45),smoothstep(.8,1.,ash));
+        }else if(ash<0.)base=mix(base,vec3(1.55,.88,1.45),-ash);
+        gl_FragColor = vec4(base,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -621,6 +657,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       applyLiveToScene();
     }
 
+    if(targetId==='titan'){rainLines.visible=false;return}
     // 霓虹看板闪烁
     const nMul = liveState.neonIntensity;
     for (const sm of signMats) {
@@ -692,6 +729,8 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       scene.matrixWorldAutoUpdate=false;
       sceneRoot.visible=false;
       camera.layers.set(1);
+      // 在手套特写中遮掉可能堆在路中央的废墟，战斗中始终保留场景深度。
+      if(closeUp)renderer.clearDepth();
       renderer.autoClear=false;
       renderer.render(scene,camera);
     } finally {
@@ -707,6 +746,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
 
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     const u=compMat.uniforms
+    if(u.ash.value>0)u.inverseVP.value.copy(vp).invert()
     if(detail&&history&&motion)u.reprojection.value.copy(vp).invert().premultiply(previousVP)
     else u.reprojection.value.identity()
     previousVP.copy(vp);history=true
@@ -765,6 +805,8 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     getCurrent: () => PRESETS[targetId],
     getLightState: () => liveState,
     setPreset,
+    closeUp(value){closeUp=value},
+    dissolve(value){compMat.uniforms.ash.value=value},
     cyclePreset,
     resize,
     update,

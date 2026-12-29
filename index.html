@@ -256,6 +256,16 @@
       color: #161a24;
       transition: transform .18s ease, filter .18s ease;
     }
+    .deploy { display:flex; gap:clamp(8px,1vw,18px); align-items:stretch }
+    #bossStart {
+      padding:0 1.25em; color:#fff1cb; letter-spacing:.08em; font-weight:800;
+      font-size:clamp(14px,1.08vw,22px); border:1px solid #e1b9ffab;
+      background:linear-gradient(112deg,#261c3df5,#522976de);
+      box-shadow:inset 0 0 14px #bd87ff38; white-space:nowrap;
+    }
+    #bossStart:enabled:hover { background:#683891; border-color:#ffeab9 }
+    #bossStart:disabled { opacity:.5 }
+    @media(max-width:440px){.deploy{flex-wrap:wrap} #bossStart{min-height:42px}}
     #start::before {
       content: "";
       position: absolute;
@@ -326,7 +336,7 @@
     #jarvis { bottom:20%; border-block:1px solid #9aefff5e }
     #jarvis b {color:var(--ice); font:700 .88em var(--mono); letter-spacing:.17em; margin-right:1.1em}
     #pilotStatus {top:11%; color:#ffda8a}
-    #hud:has(#finale:not([hidden])) #pilotStatus {top:26%}
+    #hud:has(#finale:not([hidden])) #pilotStatus {top:auto;bottom:13%}
     #visor:not([hidden]) ~ #heading { max-width:29vw; font-size:.88em; gap:.4em 1.1em }
     #visor:not([hidden]) ~ #heading > span:not(#viewHint,#evadeHint,.ironOnly) {display:none}
     #visor:not([hidden]) ~ #skills { width:min(21vw,205px); font-size:.89em; bottom:2.4vh }
@@ -386,9 +396,23 @@
     .telemetry { gap: .75em; font-size: .94em }
     #altitude { font: 1.12em var(--mono) }
     #mode { color: var(--ice) }
-    #msg { position: absolute; left: 50%; top: 17%; transform: translateX(-50%); font-weight: 700; font-size: 1.6em; letter-spacing: .2em; white-space: nowrap }
+    #hud.cinematic { background:linear-gradient(#080511 0 6%,transparent 6% 94%,#080511 94%); box-shadow:none }
+    #hud.arrival > :not(#finaleMsg), #hud.cinematic > *, body.spidey #flightRule { display:none !important }
+    #hud:has(#finale:not([hidden])) #msg { top:auto; bottom:24%; font-size:1.05em }
+    #hud:has(#finale:not([hidden])) #weatherHint { display:none }
+
+    #finaleMsg:not(:empty) ~ #msg { display:none }
+    #msg, #finaleMsg { position: absolute; left: 50%; top: 17%; transform: translateX(-50%); font-weight: 700; font-size: 1.6em; letter-spacing: .2em; white-space: nowrap }
     #hud[data-control="frozen"] { box-shadow:inset 0 0 13vw #38edb092 }
     #hud[data-control="stunned"] { box-shadow:inset 0 0 10vw #ffc83e99 }
+    #hud.arrival::before,#hud.cinematic::before {
+      content:""; position:absolute; inset:0; background:#0e081a; opacity:var(--veil);
+    }
+    #hud.arrival #finaleMsg {
+      top:45%; width:100%; text-align:center; padding:1em 0; font-size:clamp(14px,2vw,36px);
+      background:linear-gradient(90deg,transparent,#130b21dc 33%,#130b21dc 67%,transparent);
+      color:#ffe4ac; text-shadow:0 0 20px #d28aff; letter-spacing:.13em;
+    }
     #finale {
       position:absolute; top:calc(var(--pad) + 1.9em); left:50%; transform:translateX(-50%);
       width:min(42vw,590px); text-align:center; padding:.58em 1.45em .7em;
@@ -401,7 +425,38 @@
     #stones .lit { opacity:1; box-shadow:0 0 10px currentColor; transform:rotate(45deg) scale(1.52) }
     #finale .bar { margin:.45em 0; height:7px; background:#644c55; mask:linear-gradient(90deg,#000 29.6%,transparent 29.6% 30%,#000 30% 64.6%,transparent 64.6% 65%,#000 65%) }
     #titanBar { background:linear-gradient(90deg,#d89542,#ffe6a3); transition:transform .12s linear }
-    #titanHint { color:var(--gem); font-weight:600; letter-spacing:.06em }
+    #titanCast {
+      --accent:var(--gem); position:relative; padding:.4em .5em .55em;
+      display:grid; grid-template-columns:1fr auto 1fr; align-items:center; row-gap:.2em;
+      background:linear-gradient(90deg,transparent,#1b1731f7 20% 80%,transparent);
+      border-bottom:2px solid #ffffff2e;
+    }
+    #finale.danger #titanCast {
+      --accent:#ff786e; background:linear-gradient(90deg,transparent,#630d23ed 20%,#42051cfa 50%,#630d23ed 80%,transparent);
+    }
+    #flightRule { justify-self:start; color:#fff1c1; font-size:1.1em; font-weight:800; letter-spacing:.05em;
+      border:1px solid #ffc574; background:#603719; padding:.15em .5em }
+    #flightRule.grounded { color:#fff; border-color:#ff9889; background:#ab1c34; letter-spacing:.12em }
+    #titanMove { grid-column:2; color:#fff; font-size:1.58em; letter-spacing:.08em;
+      line-height:1.2; text-shadow:0 2px 3px #000,0 0 .65em var(--accent) }
+    #titanClock { grid-column:3; justify-self:end; color:#ffecbe; font:bold 1.31em var(--mono); white-space:nowrap }
+    #titanHint { grid-column:1/-1; color:#fff1c8; font-size:1.14em; font-weight:700; letter-spacing:.055em }
+    #titanProgress { position:absolute; bottom:-2px; left:0; width:100%; height:3px; transform-origin:left;
+      background:var(--accent); box-shadow:0 0 7px var(--accent) }
+    #titanAlert {
+      position:absolute; left:50%; top:calc(50% + 3em); transform:translateX(-50%);
+      background:linear-gradient(90deg,transparent,#840b22ed 15% 85%,transparent);
+      border-block:1px solid #ff8b79; font-size:1.06em; color:#fff5db; font-weight:800;
+      text-align:center; padding:.32em 1.55em; letter-spacing:.08em; white-space:nowrap;
+    }
+    #arenaEdge { position:absolute; top:105%; left:50%; transform:translateX(-50%); padding:.3em .8em;
+      background:#25182bcd; color:#ffda90; white-space:nowrap }
+    @media(max-height:610px),(max-width:680px){
+      #titanCast { font-size:.82em; padding:.15em }
+      #titanHint { font-size:1.04em }
+      #titanMove { font-size:1.35em }
+      #flightRule { font-size:.94em }
+    }
     @media(max-width:960px) {
       #finale { width:67vw; left:62%; top:calc(var(--pad) + 3.4em); font-size:12px }
       #hud:has(#finale:not([hidden])) #heading { display:none }
@@ -511,7 +566,7 @@
       <span><span data-key="radar"></span> 雷达</span>
       <span id="viewHint"><span data-key="view"></span> 切换视角</span>
       <span class="ironOnly"><span data-key="pilot"></span> 自动战斗</span>
-      <span>T 天气</span>
+      <span id="weatherHint">T 天气</span>
       <span>Tab 换人</span>
       <span><span data-key="sound"></span> <span id="muteHint">静音</span></span>
       <span>Esc 暂停</span>
@@ -522,8 +577,17 @@
     <section id="finale" hidden>
       <header><strong>灭霸　<span id="titanPhase">I</span></strong><span id="stones"></span><span id="titanHp"></span></header>
       <div class="bar"><i id="titanBar"></i></div>
-      <div id="titanHint"></div>
+      <div id="titanCast">
+        <span id="flightRule"></span>
+        <strong id="titanMove"></strong>
+        <span id="titanClock"></span>
+        <div id="titanHint"></div>
+        <i id="titanProgress"></i>
+      </div>
+      <span id="arenaEdge" hidden>已接近战场边界</span>
     </section>
+    <strong id="titanAlert" hidden></strong>
+    <div id="finaleMsg" role="status"></div>
     <div id="msg" role="status"></div>
     <svg id="cross" width="52" height="52" viewBox="0 0 52 52" fill="none" stroke="#c3f7ff" stroke-width="1.6">
       <circle cx="26" cy="26" r="11" stroke-opacity=".75" stroke-dasharray="12.3 5" stroke-dashoffset="-2.5"/>
@@ -622,12 +686,15 @@
         <button class="scene-tab" data-scene="rain" aria-pressed="false">雨夜霓虹</button>
         <button class="scene-tab" data-scene="dawn" aria-pressed="false">黎明蓝调</button>
       </div>
+      <div class="deploy">
       <button id="start" disabled>
         <span id="action">装甲加载中</span>
         <svg width="26" height="22" viewBox="0 0 26 22" fill="none" stroke="currentColor" stroke-width="3.1">
           <path opacity=".45" d="M3 3 11 11 3 19"/><path d="M13 3 21 11 13 19"/>
         </svg>
       </button>
+      <button id="bossStart" title="跳过前三波和过场，满状态开始灭霸战。按住 Shift 点击可观看转场。" disabled>直达灭霸战</button>
+      </div>
       <p id="error" role="alert" hidden></p>
     </section>
     <footer class="help" id="helpIron">
@@ -728,6 +795,8 @@
   <script src="./js/titan-fx/combat.js"></script>
   <script src="./js/titan-skills.js"></script>
   <script src="./js/captain.js"></script>
+  <script src="./js/titan-arena.js"></script>
+  <script src="./js/titan-warnings.js"></script>
   <script src="./js/finale.js"></script>
   <script src="./js/wreckage.js?v=2"></script>
   <script>
@@ -757,6 +826,7 @@
     const scene = new T.Scene();
     const camera = new T.PerspectiveCamera(58, innerWidth / innerHeight, .09, 1550);
     bootStage = '初始化 WebGL 2';
+    const constrained=(navigator.hardwareConcurrency||8)<=4 || (navigator.deviceMemory||8)<=4;
     const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     bootStage = '创建城市场景';
     const canvas = renderer.domElement;
@@ -774,6 +844,7 @@
     const { clamp, lerp, damp } = T.MathUtils;
     const vec = (x, y, z) => new T.Vector3(x, y, z);
     const up = vec(0, 1, 0), forward = vec(0, 0, 1), sides = [-1, 1];
+    let arenaActive=false;
     const sceneRoot = new T.Group();
     scene.add(sceneRoot);
     let levelSetting=3;
@@ -878,7 +949,7 @@
       const map=surfaceLoader.load('./assets/'+name+'.jpg');
       map.wrapS=map.wrapT=T.RepeatWrapping;
       map.colorSpace=T.SRGBColorSpace;
-      map.anisotropy=4;
+      map.anisotropy=min(constrained?4:8,renderer.capabilities.getMaxAnisotropy());
       map.repeat.setScalar(repeat);
       return map;
     }
@@ -888,7 +959,6 @@
     const sunDir = vec(.063, .12, -1).normalize();
     const sun = new T.DirectionalLight(0xffdfb9, 3.8);
     sun.castShadow = true;
-    const constrained=(navigator.hardwareConcurrency||8)<=4 || (navigator.deviceMemory||8)<=4;
     const mapSize=constrained?1024:2048;
     sun.shadow.mapSize.set(mapSize,mapSize);
     sun.shadow.bias = -.00022;
@@ -1060,7 +1130,7 @@
       detailCell=key;
       const halfAngle=Math.atan(Math.tan(camera.fov*PI/360)*Math.hypot(camera.aspect,1));
       const cutoff=cos(min(PI/2,halfAngle+.39));
-      const distanceScale=1-.11*loadTier;
+      const distanceScale=1-.135*loadTier;
       const streetRange=((high?106:78)*distanceScale)**2;
       const upperRange=((high?150:108)*distanceScale)**2;
       const closeRange=((high?47:34)*distanceScale)**2;
@@ -1134,7 +1204,7 @@
       roadLoader.load('./assets/asphalt-'+name+'.jpg',map=>{
         map.wrapS=map.wrapT=T.RepeatWrapping;
         map.repeat.set(590/8,590/8);
-        map.anisotropy=4;
+        map.anisotropy=min(constrained?4:8,renderer.capabilities.getMaxAnisotropy());
         street[key]=map;
         street.needsUpdate=true;
       });
@@ -1223,8 +1293,9 @@
       light.scale(2,2);
       light.fillStyle = 'black';
       light.fillRect(0,0,512,512);
-      const map = texture(1024,1024,ctx => {
-        ctx.scale(2,2);
+      const resolution=constrained?1024:1536;
+      const map = texture(resolution,resolution,ctx => {
+        ctx.scale(resolution/512,resolution/512);
         const [wall, top, bottom, mx, my, litChance] = [
           ['#617987','#7799b9','#203649',2,4,.16],
           ['#a8957a','#504e46','#201e1a',8,9,.13],
@@ -1492,6 +1563,7 @@
     const blocks = [], cells=new Map(), emptyCell=[];
     const cellKey=(i,j)=>i*1024+j;
     function nearby(p){
+      if(arenaActive)return emptyCell;
       return cells.get(cellKey(Math.floor(p.x/24),Math.floor(p.z/24)))||emptyCell;
     }
     // The same grid serves projectile segments, area damage and walking.
@@ -1499,6 +1571,7 @@
     const candidates=[];
     let queryNumber=0;
     function inArea(p,dx,dz,r=0){
+      if(arenaActive)return emptyCell;
       const x0=Math.floor((p.x+min(0,dx)-r)/24), x1=Math.floor((p.x+max(0,dx)+r)/24);
       const z0=Math.floor((p.z+min(0,dz)-r)/24), z1=Math.floor((p.z+max(0,dz)+r)/24);
       if(x0===x1&&z0===z1)return cells.get(cellKey(x0,z0))||emptyCell;
@@ -1701,6 +1774,7 @@
     }
     document.querySelectorAll('.scene-tab').forEach(btn => {
       btn.addEventListener('click', () => {
+        if(arenaActive || finale.entering)return;
         atmosphere.setPreset(btn.dataset.scene, false);
         syncSceneButtons(btn.dataset.scene);
         redraw = true;
@@ -2484,7 +2558,7 @@
     }));
     let speedLineAlpha = 0;
     function resizeSpeedLines() {
-      const dpr = min(devicePixelRatio || 1, 1.5);
+      const dpr = min(devicePixelRatio || 1, constrained || loadTier>=2 ? 1 : 1.5);
       speedCanvas.width = max(1, Math.floor(innerWidth * dpr));
       speedCanvas.height = max(1, Math.floor(innerHeight * dpr));
     }
@@ -2527,23 +2601,36 @@
     rim.position.set(3,1,-2);
     scene.add(rim);
 
-    // Only the actors attached to the player use the native MSAA pass.
-    // World-space webs, particles and other actors remain in the city pass.
+    // 玩家、队友和敌人共用原生抗锯齿层，动态缩放世界层时保留角色轮廓。
     hero.traverse(o=>o.layers.set(1));
     camera.layers.enable(1);
     let loadTier=constrained?1:0, sampleTime=0, frameCount=0, slow=0, fastWindows=0;
+    const worldBudgets=[
+      [],[1050000,790000,570000,385000],
+      [2200000,1480000,940000,590000],
+      [6900000,2190000,1280000,690000]
+    ];
     let worldRatio=1;
+    function sizeOutput(){
+      const budget=min(constrained?2600000:high?6900000:3200000,[6900000,4200000,2450000,1450000][loadTier]);
+      const ratio=min(devicePixelRatio||1,2,sqrt(budget/(innerWidth*innerHeight)));
+      const w=Math.floor(innerWidth*ratio),h=Math.floor(innerHeight*ratio);
+      if(canvas.width!==w || canvas.height!==h || renderer.getPixelRatio()!==ratio)
+        renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
+    }
     function sizeWorld(){
-      const pixels=[0,920000,1410000,2100000][levelSetting]*[1,.74,.51,.33][loadTier];
+      sizeOutput();
+      resizeSpeedLines();
+      const pixels=worldBudgets[levelSetting][loadTier];
       worldRatio=min(renderer.getPixelRatio(),high?2:.9,sqrt(pixels/(innerWidth*innerHeight)));
       atmosphere.resize(innerWidth,innerHeight,worldRatio);
       detailCell='';
       structure.cfg.loadTier=high?loadTier:max(1,loadTier);
     }
-    // Only sustained pressure changes the city target. Recover more slowly
-    // to avoid repeated GPU allocations around a single frame-time spike.
+    // 过载时先降世界细节，再限制全屏合成开销。稳定后逐级恢复。
     function sampleLoad(ms){
-      if(ms<=0||ms>250||document.hidden)return;
+      if(ms<=0||document.hidden||finale.entering)return;
+      ms=min(ms,250);
       sampleTime+=ms;
       frameCount++;
       if(sampleTime<900)return;
@@ -2560,13 +2647,10 @@
     let redraw=true;
     function resize() {
       redraw=true;
-      const budget=constrained?3100000:high?6900000:4200000;
-      const ratio=min(devicePixelRatio||1,2,sqrt(budget/(innerWidth*innerHeight)));
-      renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio);
+
       camera.aspect = innerWidth/innerHeight;
-      camera.fov = menu ? 31 : curCamFov;
+      camera.fov = menu ? 31 : $('hud').classList.contains('cinematic') ? 55 : curCamFov;
       camera.updateProjectionMatrix();
-      resizeSpeedLines();
       sizeWorld();
     }
 
@@ -2652,28 +2736,28 @@
       const rDt = clamp((now - lastRenderNow) / 1000, 0, .05);
       lastRenderNow = now;
       const titanFX=finale.paint();
-      waterfront.update(time);
+      if(!arenaActive)waterfront.update(time);
       atmosphere?.update(rDt, time || now * 0.001, high, menu);
       backdrop.material.color.copy(scene.fog.color).lerp(hemi.color,.4).multiplyScalar(.35+sun.intensity*.27);
       updateLight();
-      updateDetail();
+      if(!arenaActive)updateDetail();
       const collapsing=structure.queue.length>0||structure.dynamic.size>90;
-      if (!menu) {
+      if (!menu && !finale.entering) {
         updateContacts();
         tracker.draw(time,yaw,salvo.active ? null : lock,lockedPoint,ironView.visible ? {
           pitch,blend:ironView.blend,speed:ironView.speed*3.6,altitude:hero.position.y,
           power:armorPower(),charge:max(strikes.hands[0].charge,strikes.hands[1].charge),
           damage:damageFlash,locked:!!lock,auto:assist.active
-        } : null,salvo);
+        } : null,salvo,loadTier);
       }
-      const reflected=reflectStreet(high && !menu && loadTier<2, atmosphere.isRain() ? 1 : 0,collapsing||loadTier>0);
+      const reflected=!arenaActive && reflectStreet(high && !menu && !finale.entering && loadTier<2, atmosphere.isRain() ? 1 : 0,collapsing||loadTier>0);
       // Avoid paying for both extra views in the same frame.
       if(high && (menu || (--shadowTick<=0 && !reflected))){
         renderer.shadowMap.needsUpdate=true;
-        shadowTick=(collapsing?3:2)+loadTier;
+        shadowTick=(collapsing?3:2)+loadTier*2;
       }
       const detail=levelSetting===3 && loadTier===0 && renderer.getPixelRatio()<=worldRatio*1.5;
-      atmosphere.renderFrame(high&&loadTier<3,structure.fx.heat,!reducedMotion.matches&&!menu,detail,titanFX);
+      atmosphere.renderFrame(high&&loadTier<2,structure.fx.heat,!reducedMotion.matches&&!menu,detail,titanFX);
       stats();
       redraw = false;
     }
@@ -2707,7 +2791,8 @@
     let camSpringReady=false, camBank=0, fovPunch=0, curCamFov=63, swingBankInput=0;
     let activePointLaunch=null;
     const models=buildInvaders({T,paint,panels,group,shell,plate,oval,strut,glow,mirror,bake,purple,unlit});
-    const crowd=createPedestrians({T,scene,hero,buildings,glowMap});
+    const streetLife=group(scene);
+    const crowd=createPedestrians({T,scene:streetLife,hero,buildings,glowMap});
     bootStage = '加载建筑物理模块';
     const {createStructure}=await import('./js/structure/system.js?v=4')
     const {monitor}=await import('./js/structure/debug.js')
@@ -2750,7 +2835,7 @@
         const list=cells.get(key);list.push(b);b.lists.push(list);
       }
     }
-    const traffic=createTraffic({T,scene,hero,fleet:await fleetFile,glowMap,register:registerCar,
+    const traffic=createTraffic({T,scene:streetLife,hero,fleet:await fleetFile,glowMap,register:registerCar,
       burst:(...args)=>structure.fx.burst(...args),alarm:crowd.alarm});
     const damage=createDamageSystem({structure,
       crowd,
@@ -2769,6 +2854,7 @@
     assist=createFlightAssist({T,hero,camera,enemies,shots,damage,blocked,targetOf:e=>targetOf(e),audio,helmetVoice,$});
     let lock=null;
     const stats=monitor(structure,renderer,()=>{
+      if(arenaActive || finale.entering)return;
       if(nearby(hero.position).some(b=>b.owner.detailed&&b.box.containsPoint(hero.position)))hero.position.set(0,0,0)
       motion.reset();wreckage.reset();crowd.reset();traffic.reset();damage.reset();redraw=true
     },false,level=>{levelSetting=level;quality()})
@@ -2786,6 +2872,7 @@
       scene.add(g);
       const wrap=createWebCocoon(boss,air);
       g.add(wrap);
+      g.traverse(o=>o.layers.set(1));
       const legs=air?[]:[g.getObjectByName('left'),g.getObjectByName('right')];
       const maxHp=boss?1100:air?100:ENEMY_HP;
       const wave = i < 5 ? 1 : i < 12 ? 2 : 3;
@@ -2888,7 +2975,12 @@
         overdriveTime = 0;
         spidey.setIronLegs(false);
         vy = spideyVel.y;
-        fly = hero.position.y > support + .1;
+        if(!menu && finale.flightLimit<200){
+          if(finale.flightLimit)hero.position.y=min(hero.position.y,finale.flightLimit);
+          vy=min(0,vy);
+          hold=0;
+        }
+        fly = !menu && finale.flightLimit>0 && hero.position.y > support + .1;
       }
       if (announce && !menu) {
         audio.play('switchHero');
@@ -3331,6 +3423,7 @@
       }
     }
     function findPointLaunch() {
+      if(arenaActive)return null;
       const p = chest();
       const view = direction();
       let best = null, bestScore = Infinity;
@@ -3399,7 +3492,7 @@
         }
         return best ? { point: best, normal: bestNormal, side: bestSide } : null;
       }
-      const hit1 = scan(64, .18, true) || scan(100, -.05, false);
+      const hit1 = !arenaActive && (scan(64, .18, true) || scan(100, -.05, false));
       if (hit1) return hit1;
       const altSide = lastSwingSide ? 0 : 1;
       return {
@@ -3916,6 +4009,7 @@
     contact.visible=false;
 
     function curb(p) {
+      if(arenaActive)return 0;
       if(max(abs(p.x),abs(p.z))>=288)return 0;
       const dx=abs(p.x-Math.round(p.x/blockSize)*blockSize);
       const dz=abs(p.z-Math.round(p.z/blockSize)*blockSize);
@@ -3961,6 +4055,7 @@
       return 1;
     }
     function move(p,delta,margin) {
+      if(arenaActive){arena.constrain(p.add(delta));return}
       const armored=p===hero.position && !isSpidey();
       const occupied=armored?armorBlocked:blocked;
       const stride=armored?.29:.74;
@@ -3987,11 +4082,69 @@
         if (!occupied(next,margin)) p.x=x;
       }
     }
+    const arena=createTitanArena({
+      T,scene,camera,hero,atmosphere,audio,glowMap,paving,buildings,reducedMotion,
+      prepare(){
+        // 击杀时弹池可能正在遍历，等到过场的首个模拟步统一回收。
+        controls.clear();
+        strikes.reset();nano.reset();motion.reset();salvo.reset();
+        assist.silence();
+        wreckage.reset();
+        audio.thrust(false,false);
+        ironView.gauntlets.rig.visible=false;
+        lock=null;
+        speedLineAlpha=webWaveTime=0;
+        speedCanvas.style.opacity='0';
+        hold=vy=beamTime=landingTime=bulletTime=hitstop=0;
+        firing=mouseR=fly=contact.visible=false;
+        shadows.count=0;
+        spideyVel.setScalar(0);
+        clearCombatVisuals();
+        $('msg').textContent=$('finaleMsg').textContent='';
+        $('hud').classList.add('cinematic');
+        renderer.shadowMap.needsUpdate=high;
+        camera.fov=55;camera.updateProjectionMatrix();
+      },
+      clearCity(){
+        arenaActive=true;
+        scene.remove(sceneRoot,streetLife);
+        damage.reset(false);
+        structureDt=0;
+        renderer.shadowMap.needsUpdate=high;
+        atmosphere.setPreset('titan',true);
+        syncSceneButtons('titan');
+      },
+      restoreCity(id){
+        arenaActive=false;
+        scene.add(sceneRoot,streetLife);
+        $('hud').classList.remove('cinematic');
+        syncSceneButtons(id);
+      },
+      resume(){
+        $('hud').classList.remove('cinematic');
+        support=yaw=curbLift=0;
+        pitch=.022;
+        hero.rotation.set(0,PI,0);
+        gait.reset(hero.position);
+        camSpringReady=false;
+        const first=ironView.first;
+        ironView.reset();
+        if(first)ironView.toggle();
+        if(assist.active)assist.setPilot(true,false);
+        curCamFov=camera.fov=63;
+        camera.updateProjectionMatrix();
+        if(!isSpidey())animateArmor(.1,false,false);
+        followCamera();
+        hudTimer=0;
+      }
+    });
     const finale=createFinale({
-      T,scene,camera,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,hurtPlayer,buildings,
-      captain,restore:restoreArmor,
+      T,scene,camera,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,hurtPlayer,arena,
+      captain,shots,restore:restoreArmor,
       clearHostiles,flash,impact,audio,direction,$
     });
+    if(new URLSearchParams(location.search).has('debug'))
+      Object.assign(window.city,{finale,hit,resetMission});
     const enemyFlight=createEnemyFlight({
       T,enemies,hero,beast:models.beast,damage,hurtPlayer,curb,move,blocked,targetOf,chest,shoot,flash,audio
     });
@@ -4437,16 +4590,30 @@
       audio.wind(swinging || zipping || diving || dodgeTimer > 0 || totalSpeed > 15, totalSpeed);
     }
     function updatePlayer(dt) {
-      structure.approach(hero.position)
-      if (isSpidey()) { updateSpideyPlayer(dt); return; }
+      if(!arenaActive)structure.approach(hero.position);
+      if (isSpidey()) {
+        updateSpideyPlayer(dt);
+        if(arenaActive){
+          arena.constrain(hero.position);
+          if(hero.position.y>arena.ceiling){
+            hero.position.y=arena.ceiling;
+            spideyVel.y=min(0,spideyVel.y);
+          }
+        }
+        return;
+      }
+      const ceiling=finale.flightLimit;
+      if(!ceiling)fly=false;
       const wasAirborne=fly || hero.position.y>support+.01;
       const oldY=hero.position.y;
       const auto=assist.active && assist.steer(dt,yaw,pitch,support,finale.danger);
       if(auto) {
         yaw=auto.yaw; pitch=auto.pitch;
-        fly=true; diving=false; vy=0;
+        fly=ceiling>0; diving=false;
+        if(fly)vy=0;
+        else auto.motion.clampLength(0,14);
       }
-      const climbing=!auto && !diving && controls.held('jump');
+      const climbing=ceiling>0 && !auto && !diving && controls.held('jump');
       if (climbing) {
         hold+=dt;
         if (hold>.35) fly=true;
@@ -4475,12 +4642,13 @@
         vy=max(-86,vy-130*dt);
         p.y=max(support,p.y+vy*dt);
       } else if(fly) {
-        const nextY=clamp(p.y+(auto?auto.rise:climbing?14:down?-16:climbSpeed)*dt,support,200)
+        const nextY=clamp(p.y+(auto?auto.rise:climbing?14:down?-16:climbSpeed)*dt,support,ceiling)
         if(nextY<=p.y || !armorBlocked(vec(p.x,nextY,p.z),.45)) p.y=nextY;
       } else {
         vy-=19*dt;
         p.y=max(support,p.y+vy*dt);
       }
+      if(ceiling && ceiling<200 && p.y>ceiling){p.y=ceiling;vy=min(0,vy)}
       if(!fly&&vy>0&&p.y>oldY&&armorBlocked(p,.45)){p.y=oldY;vy=0}
       if(p.y===support&&(!fly||down||diving||support<=.16)) {
         if(diving) hardLanding(p);
@@ -4626,7 +4794,7 @@
         $('combo').style.opacity = '0';
       }
       $('kills').textContent=kills+' / '+(spawns.length+1);
-      $('msg').textContent=finale.hud() || $('msg').textContent;
+      $('finaleMsg').textContent=finale.hud();
       cooldown('beam',beamCd,BEAM_DELAY);
       cooldown('missile',missileCd,MISSILE_DELAY);
       if(salvo.locking) $('missile').querySelector('em').textContent=salvo.status;
@@ -4653,6 +4821,11 @@
     }
     let structureDt=0;
     function tick(dt) {
+      if(finale.entering){
+        finale.update(dt);
+        if(!$('hud').classList.contains('cinematic'))updateHud(dt);
+        return;
+      }
       if (hitstop > 0) {
         hitstop = max(0, hitstop - dt);
         updateEffects(dt * .25);
@@ -4718,13 +4891,15 @@
         if (action?.contact) punchHit();
         if (action?.shoot) handCannon(action.side);
         if (isSpidey() && !finale.locked && firing && handCd<=0) handCannon();
-        enemyFlight.update(dt,time);
+        if(!arenaActive)enemyFlight.update(dt,time);
         updateShots(dt);
         if (!isSpidey()) repairArmor(dt);
         structureDt+=dt;
-        wreckage.update(dt);
-        traffic.update(dt,Math.max(1,levelSetting-loadTier));
-        crowd.update(dt,Math.max(1,levelSetting-loadTier),fly,firing);
+        if(!arenaActive){
+          wreckage.update(dt);
+          traffic.update(dt,Math.max(1,levelSetting-loadTier));
+          crowd.update(dt,Math.max(1,levelSetting-loadTier),fly,firing);
+        }
         updateEffects(dt);
       }
       if(finale.locked)audio.thrust(false,false);
@@ -4732,7 +4907,27 @@
     }
 
 
+    function clearCombatVisuals(){
+      dashTrailL.mesh.visible = dashTrailR.mesh.visible = false;
+      dashTrailL.alpha = dashTrailR.alpha = 0;
+      clearWebStates();
+      for (const s of webSplats) { s.o.visible = false; s.life = 0; }
+      for (const w of webLineFx) scene.remove(w.o);
+      webLineFx.length = 0;
+      webWaveRing.visible = false;
+      diving=landingRing.visible=false;
+      beamGroup.visible=false;
+      for (let i=shots.length-1;i>=0;i--) releaseShot(i);
+      for (const e of effects) scene.remove(e.o);
+      effects.length=0;
+      for (const a of particles) a.life=0;
+      sparks.count=0;
+      sparks.visible=false;
+      trailGeo.setDrawRange(0,0);
+    }
+
     function resetMission() {
+      $('msg').textContent=$('finaleMsg').textContent='';
       finale.reset();
       wreckage.reset();
       crowd.reset();
@@ -4745,14 +4940,7 @@
       strikes.reset();
       assist.reset();
       salvo.reset();
-      dashTrailL.mesh.visible = dashTrailR.mesh.visible = false;
-      dashTrailL.alpha = dashTrailR.alpha = 0;
-      clearWebStates();
-      for (const s of webSplats) { s.o.visible = false; s.life = 0; }
-      for (const w of webLineFx) scene.remove(w.o);
-      webLineFx.length = 0;
-      webWaveRing.visible = false;
-      diving=landingRing.visible=false;
+      clearCombatVisuals();
       support=landingTime=webWaveTime=0;
       time=kills=hitFlash=beamTime=overdriveCd=overdriveTime=dodgeCd=dodgeInvuln=0;
       bulletTime=chargeShotTime=switchInvuln=combo=comboTimer=hitstop=senseFlashVal=dodgeFlashVal=boostFlashVal=0;
@@ -4775,14 +4963,6 @@
       spidey.setVisible(isSpidey());
       torso.rotation.set(0,0,0);
       head.rotation.set(0,0,0);
-      beamGroup.visible=false;
-      for (let i=shots.length-1;i>=0;i--) releaseShot(i);
-      for (const e of effects) scene.remove(e.o);
-      effects.length=0;
-      for (const a of particles) a.life=0;
-      sparks.count=0;
-      sparks.visible=false;
-      trailGeo.setDrawRange(0,0);
       currentWave = 1;
       enemies.forEach((e,i)=>{
         const [x,z]=spawns[i];
@@ -4824,22 +5004,28 @@
       // 内嵌预览可能不支持指针锁定，仍允许窗口内移动鼠标瞄准。
       try { canvas.requestPointerLock?.()?.catch(()=>{}); } catch {}
     }
-    function start() {
+    function start(boss=false,showIntro=false) {
       if (active) return;
       helmetVoice.stop();
       audio.start();
       audio.play('ready');
       lockMouse();
-      const revive=hp<=0 && finale.revive();
-      const reset=menu || (hp<=0 && !revive);
+      const revive=!boss && hp<=0 && finale.revive();
+      const reset=boss || menu || (hp<=0 && !revive);
       menu=false;
       resize();
       if (reset) resetMission();
-      else {
+      if(boss){
+        for(const e of enemies){e.hp=0;e.g.visible=false}
+        kills=spawns.length;
+        currentWave=3;
+        finale.begin(!showIntro);
+        finale.update(0);
+      }else if(!reset && !finale.entering) {
         if(revive) {
           diving=false;
           vy=hold=0;
-          fly=hero.position.y>floorBelow(hero.position)+.01;
+          fly=finale.flightLimit>0 && hero.position.y>floorBelow(hero.position)+.01;
         }
         followCamera();
       }
@@ -4850,7 +5036,8 @@
       $('cover').hidden=true;
       $('hud').hidden=false;
     }
-    $('start').onclick=start;
+    $('start').onclick=()=>start();
+    $('bossStart').onclick=e=>start(true,e.shiftKey);
     document.addEventListener('pointerlockchange',()=>{
       if (document.pointerLockElement!==canvas && stats.panel.hidden) pause();
     });
@@ -4880,6 +5067,7 @@
     addEventListener('contextmenu', e => { if (active) e.preventDefault(); });
     canvas.addEventListener('mousedown',e=>{
       if (!active) return;
+      if(finale.entering)return;
       if (assist.active && e.button<=2) togglePilot();
       if(e.button===1 && !isSpidey() && !finale.locked){
         e.preventDefault();nano.guard(true);
@@ -4909,8 +5097,9 @@
     addEventListener('keydown',e=>{
       if (!active) return;
       if (e.code==='Escape') { pause(); return }
+      if(finale.entering){if(e.code==='Tab')e.preventDefault();return}
       if (e.code==='Tab') { e.preventDefault(); if (!e.repeat) setHero(isSpidey()?'ironman':'spiderman', true); return }
-      if (e.code==='KeyT' && !e.repeat) {
+      if (e.code==='KeyT' && !e.repeat && !arenaActive) {
         const next = atmosphere.cyclePreset();
         syncSceneButtons(next.id);
         $('msg').textContent = '场景：' + next.label;
@@ -4953,7 +5142,7 @@
       if (action==='boost' && isSpidey()) triggerDodge();
       if(action==='boost' && !isSpidey() && !diving && motion.dodge(fly||hero.position.y>support+.15,yaw)){
         dodgeInvuln=.245;
-        if(motion.airDash){fly=true;vy=0;}
+        if(motion.airDash && finale.flightLimit){fly=true;vy=0;}
       }
       if (action==='jump') {
         hold=0;
@@ -4976,7 +5165,7 @@
             spidey.triggerFlip(1, .48);
           }
         } else {
-          if(diving) { diving=false; fly=true; vy=0; }
+          if(diving) { diving=false; fly=finale.flightLimit>0; vy=0; }
           else if (!fly && hero.position.y<=support+.1) { vy=support>3?10.6:7; audio.play('jump'); }
         }
       }
@@ -4985,7 +5174,7 @@
         if (isSpidey()) startWebZip();
         else if (hero.position.y>support+.01) {
           diving=!diving;
-          fly=true;
+          fly=finale.flightLimit>0;
           vy=diving?-34:0;
           if(diving) audio.play('dive');
         }
@@ -5004,7 +5193,7 @@
     bootStage = '预热并渲染首帧';
     await structure.warmup(renderer,[...new Set(vehicles.map(o=>o.sections[0]))]);
     render();
-    $('start').disabled=$('quality').disabled=false;
+    $('bossStart').disabled=$('start').disabled=$('quality').disabled=false;
     $('action').textContent='启动装甲';
     // 暂停时保留最后一帧。预览限到 30 帧，实战跟随屏幕刷新率。
     renderer.setAnimationLoop(now=>{
@@ -5015,9 +5204,9 @@
       } else if (active) {
         sampleLoad(now-last);
         // 慢帧拆成小步，避免高速弹体或飞行角色跨过目标。
-        let dt=clamp((now-last)/1000,0,.1);
+        let dt=clamp((now-last)/1000,0,finale.entering?.4:.1);
         while (dt>0 && hp>0) {
-          const step=min(dt,1/30);
+          const step=finale.entering?dt:min(dt,1/30);
           tick(step);
           dt-=step;
         }

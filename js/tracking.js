@@ -4,8 +4,8 @@ function createTracker({T,canvas,hero,camera,enemies,damage,captain,getTheme,get
   const ta=2*Math.PI;
   const contacts=[];
   let lastScan=-1, mode=0;
-  function draw(time,yaw,lock,lockedPoint,helmet,salvo) {
-    const w=innerWidth,h=innerHeight,dpr=Math.min(devicePixelRatio,1.5);
+  function draw(time,yaw,lock,lockedPoint,helmet,salvo,loadTier=0) {
+    const w=innerWidth,h=innerHeight,dpr=Math.min(devicePixelRatio,loadTier>=2?1:1.5);
     if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
       canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
     }

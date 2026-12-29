@@ -32,10 +32,11 @@ function prepareThanos(T,asset,reflection) {
     for(const part of parts)part.dispose();
   }
 
+  g.traverse(o=>o.layers.set(1));
   const mixer=new T.AnimationMixer(root);
   const actions=new Map();
   for(const clip of asset.animations) {
-    // 位置和飞行高度由追击逻辑负责，保留髋部起伏和根旋转。
+    // 位置和跳跃由战斗逻辑负责，保留髋部起伏和根旋转。
     const tracks=clip.tracks.filter(track=>track.name!=='Root.position');
     actions.set(clip.name,new T.AnimationClip(clip.name,clip.duration,tracks));
   }

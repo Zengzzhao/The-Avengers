@@ -20,7 +20,9 @@
 <script src="js/titan-fx/snap.js"></script>
 <script src="js/titan-fx/combat.js"></script>
 <script src="js/titan-skills.js"></script>
-<script src="js/finale.js"></script>
+<script src="js/titan-arena.js"></script>
+<script src="js/titan-warnings.js"></script>
+  <script src="js/finale.js"></script>
 <script>
 'use strict';
 // 用真实模型、混合器与最终战循环，隔离城市场景、音频和输入。
@@ -34,9 +36,20 @@ async function test(){
   const prepare=prepareThanos, factory=createTitanSkills;
   const camera=new T.PerspectiveCamera(60,16/9,.09,1550);
   const painted=new Set();
-  let damage=0, collapses=0, active;
+  let active;
+  let actor, damage=0, collapses=0, elapsed=0, cleared=0, resumed=0;
+  const arena=createTitanArena({
+    T,scene,hero,camera,glowMap:null,paving:new T.Texture(),audio:{play:noop},reducedMotion:{matches:false},
+    buildings:[{x:24,z:24,bounds:[{height:30}]}],
+    atmosphere:{getCurrent:()=>({id:'day'}),setPreset:noop,dissolve:noop,closeUp:noop},
+    prepare(){elapsed=cleared=resumed=0},
+    clearCity(){assert(!actor.g.parent&&!hero.visible&&!cleared,'清场时机错误');cleared++},
+    resume(){assert(hero.visible&&cleared===1,'过场提前结束');resumed++},
+    restoreCity(id){assert(id==='day','天气恢复失败');elapsed=cleared=resumed=0}
+  });
   window.prepareThanos=(...args)=>{
     const model=prepare(...args), cast=model.cast;
+    actor=model;
     model.cast=(id,...rest)=>{stones.add(id);cast(id,...rest)};
     return model;
   };
@@ -58,9 +71,9 @@ async function test(){
   };
   const check=p=>assert(p.toArray().every(Number.isFinite),'非有限坐标');
   const duel=createFinale({
-    T,scene,camera,enemies,hero,$,reflection:null,chest:()=>hero.position.clone().add(v(0,1.65,0)),
+    T,scene,camera,enemies,hero,$,arena,reflection:null,chest:()=>hero.position.clone().add(v(0,1.65,0)),
     damage:{trace:()=>null,ram:noop,blast:noop,structure:{damage(){collapses++}}},
-    buildings:Array.from({length:12},(_,x)=>({x,z:4,walls:[{}]})),
+
     curb:()=>0,blocked:()=>false,move:(p,d)=>p.add(d),shoot:(_,p,d)=>{check(p);check(d)},
     captain:{preload:noop,update:noop,reset:noop,status:()=>''},hurtPlayer:n=>{damage+=n;return n},
     restore:noop,clearHostiles:noop,flash:check,impact:check,audio:{play:noop},direction:()=>v(0,0,1)
@@ -70,12 +83,23 @@ async function test(){
     for(const set of [moves,clips,transitions,stones])set.clear();
     damage=collapses=0;active=null;painted.clear();
     duel.begin();
+    assert(duel.hud().includes('即将降临'),'登场预告缺失');
     for(let i=0;i<500&&!enemies.length;i++){
+      if(hero.visible===false)elapsed+=.1;
       duel.update(.1);
-      await new Promise(resolve=>setTimeout(resolve,30));
+      if(!cleared)assert(!actor?.g.parent&&!enemies.length,'城市中出现灭霸');
+      if(i<12)assert(hero.visible!==false,'预告提前结束');
+      if(hero.visible!==false&&!resumed)await new Promise(resolve=>setTimeout(resolve,30));
+      else {check(camera.position);check(camera.quaternion)}
     }
     const boss=enemies[0];
-    assert(boss?.hp===3600,'入场失败 '+duel.hud());
+    assert(boss?.hp===3600&&resumed===1&&!duel.entering&&duel.hud()===''&&boss.g.position.y===0,'入场失败 '+duel.hud());
+    assert(Math.abs(elapsed-5)<.11&&hero.position.y===0,'登场时长或玩家落地错误');
+    // 独立模拟空中目标，覆盖对空分支和空间宝石的地面出口。
+    if(airborne)hero.position.y=14;
+    const limits=new Set();
+    let jumped=false;
+    const shapes=new Set();
     for(let i=0;i<15000&&boss.hp>0;i++){
       if(i===1580&&airborne){
         assert(duel.revive()&&!duel.canRevive(),'复活次数');
@@ -100,14 +124,26 @@ async function test(){
         boss.hp-=duel.receive(100,!airborne,contact);
       }
       check(boss.g.position);
+      limits.add(duel.flightLimit);
+      const area=scene.getObjectByName('TitanWarnings');
+      for(const o of area?.children||[])if(o.visible){
+        const shape=o.material.uniforms.shape.value;
+        check(o.position);check(shape);
+        shapes.add(shape.z);
+      }
+      const y=boss.g.position.y;
+      assert(y>=-1e-5&&y<=6.41&&(boss.air||Math.abs(y)<1e-5),'灭霸悬空 '+y);
+      if(y>.5)jumped=true;
     }
+    assert(jumped&&[...limits].join()==='0,6,12','跳跃或三阶段限高错误');
+    assert([0,2,.18,-.84].every(x=>shapes.has(x)),'危险区形状缺失 '+[...shapes]);
     assert(!boss.hp&&damage>0,'战斗未结束或未造成伤害');
     assert(painted.size===29&&moves.size===29&&transitions.size===2&&stones.size===6,'技能或过场缺失');
     assert(clips.has(airborne?'P2_02_AirRift_Hit':'P2_02_Rift_Hit'),'瞬斩分支');
     if(airborne){
       assert(clips.has('P3_10_Snap_Break')&&!collapses,'响指打断');
       assert(clips.has('P3_06_Rewind_Break')&&clips.has('P2_08_Relay_Crack1'),'引导打断');
-    }else assert(collapses===6,'响指应破坏六栋建筑');
+    }else assert(clips.has('P3_10_Snap')&&!collapses,'清场后响指不得重建建筑刚体');
     duel.defeat();
     for(let i=0;i<300;i++){
       duel.update(1/30);
@@ -116,9 +152,27 @@ async function test(){
     assert(duel.won,'落败');
     duel.reset();
     assert(!scene.getObjectByName("Titan | combat FX").visible,"特效未清除");
-    assert(!duel.won&&!enemies.length&&!scene.children[0].children.length,'清场');
+    assert(!elapsed&&duel.flightLimit===200&&!duel.won&&!enemies.length&&scene.children.length===2&&!scene.children[0].children.length,'清场');
   }
-  output.textContent='通过 · 地面与空中各 29 招及特效、2 次觉醒、6 种宝石、响指释放与打断、复活、胜利和重开';
+  const marks=createTitanWarnings(T,scene,arena.radius);
+  const forward=v(0,0,1);
+  marks.begin();
+  marks.disk(v(),29,forward,-.84);
+  marks.end();
+  assert(!marks.covers(v(0,0,10))&&marks.covers(v(10,0,0)),'震荡缺口错误');
+  marks.begin();
+  marks.strip(v(),v(16,0,0),4);
+  marks.end();
+  assert(marks.covers(v(5,0,3.9))&&!marks.covers(v(5,0,4.1))&&!marks.covers(v(-1,0,0)),'带状预警边界错误');
+  marks.clear();
+  const edge=arena.constrain(v(60,2,80));
+  assert(Math.abs(Math.hypot(edge.x,edge.z)-36)<.001&&edge.y===2,'边界错误');
+  duel.begin(true);
+  duel.update(0);
+  assert(resumed===1&&cleared===1&&enemies.length===1&&duel.flightLimit===0&&!duel.entering,'直达失败');
+  duel.reset();
+  assert(scene.children.length===2,'直达后清场失败');
+  output.textContent='通过 · 无提前露出、直达、边界、攻击范围 · 5 秒登场、三阶段限高、灭霸落地、地面与空中各 29 招及特效、2 次觉醒、6 种宝石、响指释放与打断、复活、胜利和重开';
 }
 test().catch(error=>{output.textContent=error.stack;console.error(error)});
 </script>

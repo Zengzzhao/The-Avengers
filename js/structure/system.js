@@ -43,6 +43,9 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
     quality: 2,
     loadTier: 0,
   };
+  // Preserve the F8 limit as an upper bound when frame times force a lower physics budget.
+  const bodyBudget=[Infinity,128,96,64], fragmentBudget=[24,15,9,9];
+  const dynamicLimit=()=>Math.min(cfg.limit,bodyBudget[cfg.loadTier]);
   const fx = effects(scene, camera, cfg);
   const cache = new Map(),
     polys = new Map(),
@@ -81,8 +84,8 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
     }
     shells.set(o, cols);
   }
-  function reset() {
-    fractureBudget = 10;
+  function reset(city=true) {
+    fractureBudget = 10 - cfg.loadTier * 2;
     partBudget = 230;
     changed.clear();
     worker.postMessage({ reset: true });
@@ -111,7 +114,7 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
         .setTranslation(0, ground - 64, 0)
         .setCollisionGroups(0x0002ffff),
     );
-    for (const o of owners) {
+    if(city)for (const o of owners) {
       proxy(o);
       if (ground === 0)
         world.createCollider(R.ColliderDesc.cuboid(17, 0.08, 17).setTranslation(o.x, 0.08, o.z));
@@ -217,7 +220,7 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
   function split(a, loose = false) {
     expose(a.n, view, true);
     const { n, s, q, p } = a,
-      count = n.type === 'glass' ? 24 : cfg.density,
+      count = Math.min(n.type === 'glass' ? 24 : cfg.density, fragmentBudget[cfg.loadTier]),
       seed = count * 789 + (n.id % 3);
     if (!cache.has(seed)) cache.set(seed, cellsFor(T, polys.get(seed) || partition(count, seed)));
     remove(a);
@@ -343,11 +346,11 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
     unlink(a);
     a.group = null;
     const pressure = dynamic.size + queue.length;
-    if (a.cell && pressure < cfg.limit * 0.52) {
+    if (a.cell && pressure < dynamicLimit() * 0.52) {
       queue.push({ parts: [a], p, dir, energy, velocity });
       return;
     }
-    if (pressure > cfg.limit * 0.65) {
+    if (pressure > dynamicLimit() * 0.65) {
       const nearby = queue.find(
         (item) =>
           !item.structural &&
@@ -364,7 +367,7 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
     if (
       previous &&
       previous.parts[0].n === a.n &&
-      previous.parts.length < (dynamic.size + queue.length > cfg.limit * 0.25 ? 24 : 4)
+      previous.parts.length < (dynamic.size + queue.length > dynamicLimit() * 0.25 ? 24 : 4)
     )
       previous.parts.push(a);
     else queue.push({ parts: [a], p, dir, energy, velocity });
@@ -391,7 +394,7 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
         level.shell = null;
       } else expand(level);
     }
-    const stressed = dynamic.size + queue.length > cfg.limit * 0.47;
+    const stressed = dynamic.size + queue.length > dynamicLimit() * 0.47;
     for (const id of losses) {
       const n = b.nodes[id];
       if (!n.parts.length) continue;
@@ -539,7 +542,7 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
     // Detaching from last frame's pose can embed fragments in the pile.
     if (collision) syncPose(g, false);
     const hits = g.parts.filter((t) => t === a || t.p.distanceTo(p) < Math.min(4.6, energy * 0.019));
-    if (collision && dynamic.size + queue.length >= cfg.limit * 0.91) {
+    if (collision && dynamic.size + queue.length >= dynamicLimit() * 0.91) {
       // Under load keep the chunk intact until there is room for child bodies.
       return;
     }
@@ -603,7 +606,7 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
       if (g.structural && energy > 68 && source.col?.isValid()) {
         shatter(source, p, dir.clone().negate(), energy, true);
         // A hard landing can break a compound at the impacted storey joint.
-        if (energy > 155 && g.parts.length > 18 && dynamic.size + queue.length < cfg.limit * 0.94) {
+        if (energy > 155 && g.parts.length > 18 && dynamic.size + queue.length < dynamicLimit() * 0.94) {
           const level = source.n.l;
           const broken = g.parts.filter((a) => a.n.l === level);
           if (broken.length && broken.length < g.parts.length) {
@@ -671,7 +674,7 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
       other.rb.setLinvel(velocity, true);
       dynamic.delete(g);
       world.removeRigidBody(g.rb);
-      if (dynamic.size <= cfg.limit * 0.8) break;
+      if (dynamic.size <= dynamicLimit() * 0.8) break;
     }
   }
   function physicsStep() {
@@ -704,12 +707,12 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
         running++;
       }
     }
-    if (queue.length && running >= cfg.limit) {
+    if (queue.length && running >= dynamicLimit()) {
       const count = dynamic.size;
       compact();
       running -= count - dynamic.size;
     }
-    while (queue.length && running < cfg.limit && partBudget > 0 && budget-- > 0) {
+    while (queue.length && running < dynamicLimit() && partBudget > 0 && budget-- > 0) {
       const { parts, p, dir, energy, structural, velocity } = queue.shift();
       partBudget -= parts.length;
       release(parts, p, dir, energy, structural, velocity);
@@ -848,7 +851,7 @@ export async function createStructure({ scene, camera, owners, hero, swap = () =
   }
   function update(dt) {
     fx.update(dt);
-    fractureBudget = 10;
+    fractureBudget = 10 - cfg.loadTier * 2;
     // Spread queued releases across frames while keeping the fixed physics step.
     partBudget = 230 - cfg.loadTier * 45;
     if (!lookup.size && !queue.length) return;

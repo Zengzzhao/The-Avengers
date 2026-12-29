@@ -15,6 +15,18 @@ function createCombatAudio() {
 
   // 游戏事件 → CC0 采样分层映射：[文件名, 音量, 基准播放速率, 延迟秒]
   const sampleMap = {
+    swing: [['swing',.46,1.18,0],['whoosh',.21,.83,.022]],
+    shot: [['whip',.31,1.46,0],['thud',.29,1.28,.01]],
+    beam: [['hit-heavy',.43,.71,0],['whoosh',.4,.62,.048]],
+    nanoFire: [['crit',.42,.8,0],['land-heavy',.34,.76,.022]],
+    slice: [['whip',.34,.93,.05]],
+    missile: [['kick',.44,.92,0],['whoosh',.4,.65,.028]],
+    plasma: [['hit-light',.32,1.3,0]],
+    shieldThrow: [['swing',.49,.87,0]],
+    hammerThrow: [['whoosh',.53,.66,0],['thud',.31,.77,.025]],
+    catchWeapon: [['crit',.29,1.46,0]],
+    boom: [['land-heavy',.52,.73,.01],['hit',.35,.84,.045]],
+    collapse: [['crit',.38,.83,0],['land-heavy',.63,.58,.09]],
     punch: [['hit-heavy',.61,.84,0],['punch',.47,1.08,.018]],
     thwip: [['whip', 0.42, 1.28, 0], ['net-swish', 0.24, 1.15, 0.015]],
     webSwing: [['swing', 0.44, 0.92, 0], ['whoosh', 0.32, 0.95, 0.02]],
@@ -24,7 +36,7 @@ function createCombatAudio() {
     webStrike: [['kick', 0.52, 1.0, 0], ['whip', 0.26, 1.18, 0]],
     webBlossom: [['net-swish', 0.56, 0.85, 0], ['whoosh', 0.34, 0.78, 0.02]],
     overdrive: [['powerup', 0.48, 0.96, 0], ['hit-heavy', 0.28, 0.9, 0.02]],
-    hit: [['hit-light', 0.38, 1.0, 0], ['punch', 0.28, 1.05, 0.01]],
+    hit: [['hit-light', .47, 1.18, 0], ['punch', .42, .88, .012]],
     hurt: [['thud', 0.24, 0.92, 0]],
     land: [['land', 0.38, 1.0, 0]],
     slam: [['land-heavy', 0.58, 0.92, 0], ['hit-heavy', 0.35, 0.85, 0]],
@@ -73,7 +85,10 @@ function createCombatAudio() {
         master.gain.value = 0;
         const limit = ctx.createDynamicsCompressor();
         limit.threshold.value = -14;
-        limit.ratio.value = 5;
+        limit.ratio.value = 6;
+        limit.knee.value = 12;
+        limit.attack.value = .004;
+        limit.release.value = .15;
         master.connect(limit).connect(ctx.destination);
         buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
         const data = buffer.getChannelData(0);
@@ -132,14 +147,16 @@ function createCombatAudio() {
     suitAlert: [['sine',850,540,.14,.09],['sine',850,540,.14,.065,.115]],
     capacitor: [['sine',430,2190,.18,.12],['triangle',210,890,.14,.08]],
     shot: [['sine',198,46,.24,.43],['sawtooth',1850,215,.13,.07],['noise',6400,640,.16,.24],['triangle',960,82,.19,.14,.015]],
-    beam: [['sawtooth',110,55,.8,.26],['square',880,220,.52,.08],['noise',3000,200,.85,.4]],
+    beam: [['sine',171,36,.7,.61],['sawtooth',146,62,.87,.18],['triangle',1480,170,.56,.15],['noise',4100,200,.92,.52]],
     scan: [['sine',680,940,.075,.09]],
     acquired: [['sine',1130,1130,.09,.085],['sine',1590,1590,.11,.08,.09]],
-    missile: [['noise',400,3500,.67,.4],['triangle',180,520,.46,.13]],
-    plasma: [['triangle',620,152,.28,.15]],
+    missile: [['sine',165,46,.34,.46],['noise',400,3500,.67,.4],['triangle',180,520,.46,.13]],
+    plasma: [['triangle',740,87,.32,.31],['noise',3200,380,.24,.26],['sine',157,50,.21,.31,.018]],
+    punch: [['sine',186,41,.28,.54],['noise',2900,240,.11,.27],['triangle',410,90,.13,.14,.019]],
+    swing: [['noise',540,3250,.16,.32],['noise',2300,230,.2,.21,.066]],
     boom: [['noise',1400,60,1,.7],['sine',120,30,.72,.5]],
     collapse: [['noise',420,36,1.9,1],['noise',2600,90,1.6,.6,.44],['sine',76,25,1.7,.55,.65]],
-    hit: [['square',320,120,.09,.09],['noise',2900,500,.12,.2]],
+    hit: [['sine',198,61,.17,.31],['noise',3500,400,.12,.23]],
     hurt: [['sawtooth',135,52,.18,.12],['noise',900,180,.16,.16]],
     jump: [['noise',300,1500,.3,.2]],
     dive: [['noise',3100,280,.58,.35],['triangle',640,112,.42,.11]],
@@ -167,19 +184,26 @@ function createCombatAudio() {
     switchHero: [['sine',440,880,.18,.15],['triangle',660,1320,.16,.1,.08]],
     win: [523,659,784,1047].map((f, i) => ['triangle',f,f,.65,.2,i*.14])
   };
+  // 攻击声的瞬态由采样提供，合成层保留低频、金属尾音和能量扫频。
+  const layered=new Set(['swing','punch','shot','beam','nanoFire','slice','missile','plasma',
+    'shieldThrow','hammerThrow','catchWeapon','boom','collapse','slam','hit','thwip','webStrike','webBlossom']);
+  const spacing={hit:.072,plasma:.085,boom:.095,slam:.11,collapse:.36};
   function play(name, distance = 0) {
-    if (!ctx || !playing || muted || ctx.currentTime - (last.get(name) ?? -1) < .055) return;
+    if (!ctx || !playing || muted || ctx.currentTime - (last.get(name) ?? -1) < (spacing[name] ?? .055)) return;
     last.set(name, ctx.currentTime);
     const layers = sampleMap[name];
+    const blend=layered.has(name);
+    if(blend)distance*=.72;
     if (layers) {
       let played = false;
       for (const [file, lvl, rate, delay] of layers) {
         if (playSampleLayer(file, lvl, rate, delay, distance)) played = true;
       }
-      if (played) return;
+      if (played && !blend) return;
     }
     if (!sounds[name]) return;
-    for (const [type, a, b, d, g, t] of sounds[name]) voice(type, a, b, d, g / (1 + distance * .04), t);
+    const detune=blend?.96+Math.random()*.08:1;
+    for (const [type, a, b, d, g, t] of sounds[name]) voice(type, a*detune, b*detune, d, g / (1 + distance * .04), t);
   }
   return {
     start, play,

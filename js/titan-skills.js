@@ -1,5 +1,5 @@
 // Titan_Clean_02 的演示帧从 0 开始。这里只使用模拟时钟，不依赖渲染帧率。
-function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,destination,
+function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,destination,arena,warn,
   add,line,align,zone,portal,ring,shell,flash,impact,audio,hurt,history,buildings,announce}) {
   const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
   const up=v(0,1,0), pos=enemy.g.position, center=()=>pos.clone().add(v(0,2.2));
@@ -86,7 +86,12 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
         burst(wall?.p||end,o.material.color,1.7);
         o.userData.life=0;
         flying.splice(i,1);
-      } else p.copy(end);
+      } else {
+        p.copy(end);
+        // 剑气只显示即将扫过的路段，避免残留的远处飞刃铺满场地。
+        if(horizontal(p,hero.position)<23 && d.dot(hero.position.clone().sub(p))>0)
+          warn.strip(p,point(p,d,14),size+.55,.8);
+      }
     }
   }
   function reset() {
@@ -152,7 +157,9 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
     s.guard=null;
   }
   function relocate(p) {
+    p=p.clone().setY(curb(p));
     if(blocked(p,1.18)||blocked(point(p,up,3.5),1.18))return false;
+    arena?.constrain(p);
     pos.copy(p);
     enemy.g.rotation.y=Math.atan2(hero.position.x-pos.x,hero.position.z-pos.z);
     return true;
@@ -166,22 +173,24 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
   }
   function lock(s,r,frames,p=chest()) {
     aim(s,p);s.radius=r;
-    zone(s.p,r,s.color,frames/s.fps);
+    if(s.p.y>=3)zone(s.p,r,s.color,frames/s.fps);
     line(center(),s.p,s.color,.045,.68,frames/s.fps);
   }
   function openings(s,dist=6) {
     return [-1,1].filter(k=>{
       const to=point(s.p,s.side,k*dist);
-      return !blocked(to,.65)&&!trace(s.p,to);
+      return (!arena||arena.contains(to,.6))&&!blocked(to,.65)&&!trace(s.p,to);
     });
   }
   function travel(s,start,end,stop=2.8,height=0) {
     if(s.frame<start||s.prev>=end)return;
     const t=clamp((s.frame-start)/(end-start));
     const dest=point(s.p,s.dir,-stop);
-    dest.y=Math.max(curb(dest),s.p.y-1.65);
+    dest.y=curb(dest);
     const target=s.from.clone().lerp(dest,t);
-    target.y+=Math.sin(t*Math.PI)*height;
+    // 仅有明确起落帧的跳斩允许离地。目标高度只用于攻击判定。
+    target.y=curb(target)+Math.sin(t*Math.PI)*height;
+    enemy.air=height>0 && t>0 && t<1;
     const delta=target.sub(pos);
     const count=Math.ceil(delta.length()/.65);
     if(count>0) {
@@ -264,6 +273,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
         const strike=s.air?144:156;
         if(at(0)&&s.air)branch(s,'Thunder_Rush_Air_Hit');
         if(at(87))lock(s,3.8,strike-87);
+        if(warn.cue(s,87,strike))warn.disk(s.p,3.8);
         if(at(110))lightning(center(),s.p,ice);
         travel(s,110,strike,2.2,s.air?2:0);
         if(at(strike)) {
@@ -275,6 +285,10 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
       ['雷神刃暴','连续侧移 · 注意分叉',ice,'BStorm_Seven_Cuts',(s,at)=>{
         [132,198,264,330,396,462,528].forEach((f,i)=>{
           if(at(f-32))lock(s,1.8,32);
+          if(warn.cue(s,f-32,f)){
+            warn.strip(pos,point(pos,s.dir,70),i===6?3.11:2.15);
+            if(i>=2)for(const sign of [-1,1])warn.strip(pos,point(pos,polar(s.dir,sign*(i>=4?.38:.21)),70),1.65);
+          }
           if(!at(f))return;
           const d=s.p.clone().sub(center()).normalize();
           crescent(center(),d,ice,i===6?17:9,i===6?2.56:1.6,i*Math.PI/4);
@@ -285,7 +299,11 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
       ['死亡回旋','拉开距离 · 避开双刃',ice,'Charge_Death_Whirl',(s,at)=>{
         if(at(20))lock(s,5,160);
         travel(s,40,180,1.8);
-        for(let i=0;i<7;i++)if(at(50+20*i))blast(center(),4.8,6,ice);
+        for(let i=0;i<7;i++){
+          const hit=50+20*i;
+          if(warn.cue(s,i?hit-20:20,hit))warn.disk(pos,4.8);
+          if(at(hit))blast(center(),4.8,6,ice);
+        }
         if(at(190))blades(s,2,.18);
       }],
       ['回旋飞刃','避开去程和回程',ice,'BReturn_Whirling_Blade',(s,at)=>{
@@ -297,13 +315,16 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
       }],
       ['泰坦三连斩','避开正面七道雷裂',ice,'B15_B18_B21_Combo',(s,at)=>{
         travel(s,4,48);
+        if(warn.cue(s,0,49)||warn.cue(s,53,103))warn.disk(pos,6,s.dir,.18);
         if(at(49)||at(103))cut(s,12);
+        if(warn.cue(s,128,182))warn.disk(pos,4);
         if(at(167))lock(s,4,24);
         if(at(182))blast(center(),4,13,ice,true);
         if(at(191))blades(s,7,.24,10);
       }],
       ['天陨重斩','远离落雷圈',ice,'M06_Single_Ground',(s,at)=>{
         if(at(36))lock(s,7,133);
+        if(warn.cue(s,36,169))warn.disk(s.p,7);
         travel(s,54,160,1.5,6.4);
         if(at(102))lightning(point(center(),up,25),model.sword(),ice);
         if(at(160))impact(pos,true);
@@ -316,6 +337,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
       }],
       ['十字裂空斩','斜向闪避十字剑气',ice,'B20_B19_Cross',(s,at)=>{
         if(at(22))lock(s,3.4,105);
+        if(warn.cue(s,22,127))warn.strip(pos,point(pos,s.dir,70),3.05);
         if(at(47)||at(109)){
           const a=point(center(),s.dir,3), d=point(up,s.side,s.frame<80?1:-1);
           line(point(a,d,-2),point(a,d,2),ice,.12,.9,(127-s.frame)/s.fps);
@@ -327,6 +349,10 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
       }],
       ['剑刃风暴','远离风墙 · 注意末段八刃',ice,'S09_Storm_Step',(s,at)=>{
         travel(s,52,192,4);
+        for(let i=0;i<5;i++){
+          const hit=66+30*i;
+          if(warn.cue(s,i?hit-30:20,hit))warn.disk(pos,5);
+        }
         for(let i=0;i<30;i++)if(at(66+5*i)){
           const angle=i%6===0?0:i*2.4;
           crescent(center(),polar(chest().sub(center()).normalize(),angle),ice,6,1.3);
@@ -335,13 +361,14 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
         if(at(218))blades(s,8,Math.PI/4);
       }]
     ],[
-      ['破城突袭','离开紫色冲刺线',purple,'P2_01_Siege_GroundHit',(s,at)=>{
+      ['破城突袭','横移离开突袭落点',purple,'P2_01_Siege_GroundHit',(s,at)=>{
         if(at(0)&&s.air)branch(s,'P2_01_Siege_AirHit');
         if(at(129)){
           lock(s,4,93);s.wall=trace(center(),s.p);
           if(s.wall){branch(s,'P2_01_Siege_Wall');s.p.copy(s.wall.p)}
         }
         const hit=s.wall?222:s.air?201:213;
+        if(warn.cue(s,129,hit))warn.disk(s.p,4);
         travel(s,168,hit,2.5,s.air?1.5:0);
         if(at(hit)){
           if(s.wall){if(s.wall.object)damage.strike(s.wall,'ram');impact(s.p,true)}
@@ -355,11 +382,14 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
         if(at(18)){
           lock(s,3.6,41);
           s.exit=point(hero.position,s.dir,-3);
+          arena?.constrain(s.exit);
+          s.exit.y=curb(s.exit);
           if(blocked(s.exit,1.2))return cancel(s,'P2_02_Rift_Cancel');
           portal(s.exit,63/s.fps);
           const d=point(s.side,up,1);
           line(point(s.p,d,-3),point(s.p,d,3),blue,.11,.88,47/s.fps);
         }
+        if(warn.cue(s,18,59))warn.disk(s.p,3.6);
         if(at(54)&&!relocate(s.exit))return cancel(s,'P2_02_Rift_Cancel',26);
         if(at(59)){
           if(chest().distanceTo(s.p)>3.6)branch(s,s.clip.replace('_Hit','_Miss'));
@@ -370,6 +400,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
         if(at(42))impact(pos,true);
         [128,218,308].forEach((f,i)=>{
           if(at(f-63))gap(s,[.65,-.65,.32][i],63);
+          if(warn.cue(s,f-63,f))warn.disk(pos,29,s.gap,-.84);
           if(at(f)){unmark(s);shock(s,center(),29,s.gap)}
         });
         if(s.frame>=128 && s.frame<300){
@@ -399,6 +430,8 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
         if(at(124))portal(model.sword(),.6);
       }],
       ['擒星三连斩','断线后斜向加速',blue,'P2_05_Snare_Miss',(s,at)=>{
+        if(warn.cue(s,0,49))warn.disk(pos,6,s.dir,.18);
+        if(warn.cue(s,94,130))warn.disk(s.p,5.2);
         if(at(49))cut(s,11);
         if(at(94))lock(s,5.2,36);
         if(at(130)){
@@ -413,6 +446,8 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
           if(center().distanceTo(chest())>3.6)repel(pos.clone().sub(hero.position),s.dt*23);
         }
         const delta=s.caught?0:17;
+        if(warn.cue(s,180-delta,239-delta))warn.disk(pos,8,s.dir,.18);
+        if(warn.cue(s,296-delta,318-delta))warn.disk(s.p,4);
         if(at(239-delta))cut(s,13,8);
         if(at(296-delta))lock(s,4,22);
         if(at(318-delta)){
@@ -425,9 +460,12 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
         if(at(45))lock(s,6,119);
         travel(s,54,164,1.8,6.3);
         const detonate=s.air?206:246;
-        if(at(s.air?146:164)){
+        const hit=s.air?146:164;
+        if(warn.cue(s,45,hit))warn.disk(s.p,4);
+        if(warn.cue(s,hit,detonate))warn.disk(s.p,7);
+        if(at(hit)){
           blast(s.p,4,14,purple,true);
-          zone(s.p,7,purple,(detonate-s.frame)/s.fps);
+          if(s.p.y>=3)zone(s.p,7,purple,(detonate-s.frame)/s.fps);
           for(let i=0;i<8;i++)lightning(s.p,point(s.p,polar(s.dir,i*Math.PI/4),7),purple);
         }
         if(at(detonate))blast(s.p,7,21,purple,true);
@@ -440,6 +478,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
           if(!s.charges)return cancel(s,'P2_07_Riposte_Quiet');
         }
         if(at(302))lock(s,3,36);
+        if(warn.cue(s,302,338))warn.strip(model.stone(3),s.p,2.8);
         if(at(338))shootRay(s,model.stone(3),s.p,14+5*s.charges,2.8);
       }],
       ['环门重炮','击破门内光球或横移',purple,'P2_08_Relay_Fire',(s,at)=>{
@@ -451,6 +490,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
         }
         if(at(312))unmark(s);
         if(at(336)){lock(s,4,51);portal(pos,75/s.fps)}
+        if(warn.cue(s,336,387))warn.strip(pos,s.p,3.8);
         if(at(387))shootRay(s,center(),s.p,32,3.8);
       }],
       ['天地合刃','横移离开双圈',blue,'P2_09_Pincer_Seal',(s,at)=>{
@@ -464,6 +504,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
             animate(disc,60/s.fps,t=>disc.position.y=s.p.y+k*7*Math.min(1,(1-t)*3.33));
           }
         }
+        if(warn.cue(s,192,252))warn.disk(s.p,5);
         if(at(252)){
           slash(point(s.p,up,-12),point(s.p,up,12),blue,.84);
           if(horizontal(chest(),s.p)<5)hurt(26,s.p);
@@ -475,6 +516,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
         if(at(73))portal(point(pos,up,4),380/s.fps);
         if(at(370)){aim(s);lane(s,4.8,123)}
         if(at(440))lightning(point(center(),up,32),model.sword(),purple);
+        if(warn.cue(s,370,460))warn.strip(s.axis,point(s.axis,s.dir,65),4.8);
         if(at(460)){
           const end=point(s.axis,s.dir,65);
           slash(s.axis,end,purple,2);
@@ -498,6 +540,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
           if(!sides.length)return cancel(s,'P3_01_Ring_Cancel',48);
           gap(s,sides[0]*.75,s.air?72:76);
         }
+        if(warn.cue(s,s.air?78:48,s.air?150:124))warn.disk(pos,35,s.gap,-.84);
         if(at(s.air?150:124))shock(s,center(),35,s.gap);
       }],
       ['虚空缝合','出口现身后横穿蓝带',blue,'P3_02_Seam',(s,at)=>{
@@ -514,6 +557,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
           if(sides.length===1)branch(s,'P3_02_Seam_Side');
           lane(s,4,66);
         }
+        if(warn.cue(s,144,210))warn.strip(s.axis,point(s.axis,s.dir,65),4);
         if(at(210)){
           slash(s.axis,point(s.axis,s.dir,65),blue,1.6);
           if(inLane(s,4))hurt(23,s.axis);
@@ -528,6 +572,15 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
           if(!sides.length)return cancel(s,'P3_03_Street_Cancel',204);
           s.window=point(s.p,s.side,4*sides[0]);
           zone(s.window,2.55,ice,140/s.fps);
+        }
+        if(warn.cue(s,150,290)){
+          // 安全窗是圆形截面，跟随玩家当前高度缩窄可通过的宽度。
+          const mid=s.window.clone().sub(s.p).dot(s.side);
+          const half=Math.sqrt(Math.max(0,6.25-(chest().y-s.p.y)**2));
+          for(const [a,b] of [[-9,mid-half],[mid+half,9]]){
+            const p=point(s.p,s.side,(a+b)/2);
+            warn.strip(point(p,s.dir,-6),point(p,s.dir,6),(b-a)/2);
+          }
         }
         if(at(290)){
           const p=chest(), d=p.clone().sub(s.p);
@@ -553,6 +606,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
           else if(lead.length()<.6)branch(s,'P3_04_Eye_Hold');
           lock(s,3.2,60,target);
         }
+        if(warn.cue(s,126,186))warn.disk(s.p,3.2);
         if(at(186)){
           const a=model.stone(1);
           slash(a,s.p,gold,.52);burst(s.p,gold,3.2);
@@ -623,6 +677,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
           s.gap=s.dir;
           for(const k of [-1,1])line(center(),point(center(),polar(s.dir,k*.57),42),purple,.1,.94,72/s.fps);
         }
+        if(warn.cue(s,270,342))warn.disk(pos,42,s.gap,.84);
         if(at(342)){
           for(const a of [-.4,0,.4])slash(center(),point(center(),polar(s.gap,a),42),purple,.8);
           const d=chest().sub(center());
@@ -651,6 +706,8 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
             lock(s,4,78);
           } else s.orb=add(shell,s.path.at(-1),orange,.85,.94,258/s.fps);
         }
+        if(warn.cue(s,288,366)&&!s.orb)warn.disk(s.p,4);
+        if(s.orb&&!s.ended&&s.frame<546)warn.disk(s.orb.position,1.9);
         if(at(366)&&!s.orb)blast(s.p,4,18,orange);
         if(s.orb&&s.frame>=366&&!s.ended){
           const p=s.orb.position;
@@ -697,9 +754,11 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
             unmark(s);burst(center(),red,4);
           }
         }
-        if(s.moons)for(const [i,m] of s.moons.entries())if(at(m.end)){
-          unmark(s);
+        if(s.moons)for(const [i,m] of s.moons.entries()){
           if(!i&&s.cracked)continue;
+          if(warn.cue(s,204,m.end))warn.disk(m.p,m.r);
+          if(!at(m.end))continue;
+          unmark(s);
           if(horizontal(m.p,chest())<m.r)hurt(26,m.p);
           impact(m.p,true);damage.ram(m.p,7);audio.play('collapse');
         }
@@ -725,6 +784,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
             s.color=colors[id];s.gems.push(id);
             audio.play('stone'+id);burst(model.stone(id),s.color,5);
           });
+          if(warn.cue(s,432,552))warn.global();
           if(at(492))audio.play('capacitor');
           // 给同一逻辑步中尚未结算的玩家弹丸最后一次打断机会。
           if(s.prev>=552){
@@ -747,6 +807,13 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
   ];
   // 飞刃中心沿绑定轨道运动，按释放前的锁点校正射程，同时校正剑身和扫掠判定。
   function flyingBlade(s,start,end,turn) {
+    if(warn.cue(s,36,turn)){
+      warn.strip(pos,s.far||point(s.out,s.dir,6),2.95);
+      if(s.gate)warn.strip(s.gate,s.p,2.95);
+    }else if(warn.cue(s,turn,end)){
+      warn.strip(s.gate||s.far,s.p,2.95);
+      warn.strip(s.p,pos,2.95);
+    }
     if(s.frame<start||s.frame>end)return;
     const original=model.sword();
     if(!s.origin) {
@@ -813,18 +880,18 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
     s.prev=s.frame;
     if(s.frame<s.end)return false;
     lower(s);unmark(s);
+    enemy.air=false;
+    pos.y=curb(pos);
     return true;
   }
   function hint(s) {
-    const left=Math.max(0,(s.end-s.frame)/s.fps);
-    if(s.cancelled)return s.name+' · 已中断 · 反击窗口 '+left.toFixed(1)+' s';
+    if(s.cancelled)return '已打断 · 立即反击';
     let text=s.hint;
     if(s.channel)text='打断还需 '+Math.max(0,150-s.received)+' 伤害';
     if(s.core)text='击破亮点 '+Math.min(s.progress,s.goal)+' / '+s.goal;
     if(s.guard)text=s.guard==='ward'?'储弹 '+s.charges+' / 3 · 停火绕侧':'护环耐久 '+Math.max(0,s.limit-s.absorbed);
-    if(s.snapped)text='六石齐鸣 · 躲避坍塌';
-    const timer=s.clip==='P3_10_Snap'&&!s.snapped?(552-s.frame)/60:left;
-    return s.name+' · '+text+'  '+Math.max(0,timer).toFixed(1)+' s';
+    if(s.snapped)text='六石齐鸣 · 冲击释放';
+    return text;
   }
   return {start,update,receive,updateFX,reset,hint,count:phase=>phases[phase-1].length};
 }
