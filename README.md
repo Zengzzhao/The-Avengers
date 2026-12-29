@@ -69,7 +69,15 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | 绿 · 时间 | 冻结玩家和弹道 1.1 秒，按约 4 秒前的血量回溯，最多回血 3 次，每次上限 275 点 | 蓄力期间累计造成 150 点伤害可打断，可配合胸口炮和掌心炮 |
 | 橙 · 灵魂 | 命中后按实际伤害的 6 倍恢复生命 | 在橙色冲击抵达前飞出标记范围 |
 
-击败第 14 个目标时，游戏开始预载灭霸和美国队长。如果出现加载提示，请确认使用 HTTP 打开，且保留了 `assets/thanos.glb` 和 `assets/captain.glb`。队长加载失败时会单独重试，最终战仍会继续。
+击败第 12 个目标、进入第三波时，游戏开始预载灭霸和美国队长。如果出现加载提示，请确认使用 HTTP 打开，且保留了 `assets/thanos/duel.gltf`、`assets/thanos/duel.bin` 和 `assets/captain.glb`。队长加载失败时会单独重试，最终战仍会继续。
+
+### 灭霸模型与动作
+
+模型来自 Titan_Clean_02，位于 [assets/thanos/](./assets/thanos/)。两个 glTF 入口共享同一份角色数据，目录合计 90.72 MB（按 1 MB = 1,000,000 字节计算）。
+
+- **实战** 加载 [duel.gltf](./assets/thanos/duel.gltf) 和 `duel.bin`，合计 29.10 MB。25 段动作覆盖待机、追击、悬浮、六宝石施法、打断和落败。游戏控制角色位移，动画控制骨骼和形态。技能判定、特效和声音沿用项目原有逻辑。
+- **完整动作库** 导入 [library.gltf](./assets/thanos/library.gltf)，同目录需保留 `duel.bin` 和 `library.bin`。包含双刃剑和原顺序的 908 段动作。每段动画的 `extras` 记录中文名称、帧率、循环标志和事件。原包的独立特效预览、拟音及演示脚本未打包进游戏。
+- **挂点** `Titan` 节点的 `extras.stoneVertices` 按上表顺序记录六颗宝石的蒙皮顶点索引。再次减面或重排顶点时需同步更新索引。
 
 ## 操作指南
 
@@ -173,7 +181,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | `public/assets/generated/city/` | 六款行驶车辆。模型加载失败时由 `js/traffic.js` 生成备用网格。 |
 | `assets/ambulance.glb` | [Kenney Car Kit](https://kenney.nl/assets/car-kit)，[GLB 来源](https://github.com/Papyszoo/CC0-Public-Domain-Models/tree/6eff5b79357bff6bf9b578f7a50b29d8cb42ed74/packs/kenney-car-kit/models)，CC0 |
 | `assets/asphalt-nor_gl.jpg`、`asphalt-rough.jpg` | [Poly Haven · Asphalt 02](https://polyhaven.com/a/asphalt_02)，1K 法线与粗糙度贴图，[CC0](https://polyhaven.com/license) |
-| `assets/thanos.glb` | [Thanos 4K Retextured](https://sketchfab.com/3d-models/thanos-4k-retextured-33a76fa5ad654715acc2eef792f6832a) by [JonnyMANSON](https://sketchfab.com/JonnyMANSON)，原文件元数据标注 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。项目副本将旧版高光材质转换为金属度与粗糙度材质，保留骨骼、贴图和落败动画，游戏中调整尺寸与施法姿势。 |
+| `assets/thanos/` | [Thanos 4K Retextured](https://sketchfab.com/3d-models/thanos-4k-retextured-33a76fa5ad654715acc2eef792f6832a) by [JonnyMANSON](https://sketchfab.com/JonnyMANSON)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。在 Titan_Clean_02 改编版上将本体简化到 134,994 个三角形，保留 4K 颜色和法线贴图、59 个关节、12 个形态键，压缩材质贴图并精简动画关键帧。 |
 | `assets/iron-man.glb` | [IRON MAN](https://sketchfab.com/3d-models/iron-man-16848ba0aa564fa1aa68f6b64c82e81f) by [shamus](https://sketchfab.com/consistent_models)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，[原始授权说明](./assets/iron-man.LICENSE.txt)。本项目调整了绑定姿势、骨骼轴向、尺寸与材质，合并网格并封装贴图。 |
 | `assets/asphalt_02.jpg`、`brick_wall_02.jpg`、`concrete_pavement.jpg` | Poly Haven 的 [Asphalt 02](https://polyhaven.com/a/asphalt_02)、[Brick Wall 02](https://polyhaven.com/a/brick_wall_02) 和 [Concrete Pavement](https://polyhaven.com/a/concrete_pavement)，[CC0](https://polyhaven.com/license) |
 | `assets/rooftop.hdr` | Poly Haven 的 [Hotel Rooftop Balcony](https://polyhaven.com/a/hotel_rooftop_balcony)，用于环境反射，[CC0](https://polyhaven.com/license) |

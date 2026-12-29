@@ -29,7 +29,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
   });
   let model,enemy,loading=false,failed=false,retry=0,state='idle';
   let time=0,delay=0,step=0,phase=1,skill=null,stun=0,freeze=0,rewinds=0;
-  let volley=0,notice='',noticeTime=0,lift=0;
+  let volley=0,notice='',noticeTime=0;
   let revived=false, grace=0;
   const canRevive=()=>state==='duel' && !revived;
   const chestOfBoss=()=>enemy.g.position.clone().add(v(0,2.2));
@@ -37,7 +37,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     captain.preload();
     if(loading || model)return;
     loading=true;
-    new T.GLTFLoader().loadAsync('./assets/thanos.glb').then(asset=>{
+    new T.GLTFLoader().loadAsync('./assets/thanos/duel.gltf').then(asset=>{
       model=prepareThanos(T,asset,reflection);
       failed=false;
     }).catch(err=>{
@@ -118,7 +118,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     state='idle';
     revived=false;
     grace=0;
-    time=step=rewinds=noticeTime=lift=0;
+    time=step=rewinds=noticeTime=0;
     phase=1;
   }
   // 优先选择视野内且射线畅通的位置，街道狭窄时沿多个方位缩短传送距离。
@@ -242,6 +242,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     const duration=base-(phase-1)*.08;
     const p=chest(), radius=[0,8,0,6.5,0,5][id];
     skill={id,color,left:duration,duration,p,radius,startHp:enemy.hp};
+    model.cast(id,enemy.air,duration);
     if(id===0) {
       const offset=enemy.g.position.clone().sub(hero.position);
       skill.exit=destination(Math.atan2(offset.x,offset.z)+2.25,17);
@@ -277,6 +278,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
   }
   function release(s) {
     const source=model.stone(s.id);
+    model.release(s.id,enemy.air);
     flash(source,s.color,6,.35);
     const distance=chest().distanceTo(s.p);
     switch(s.id) {
@@ -334,8 +336,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     enemy.air=p.y>ground+.4;
     const speed=skill?0:horizontal>15?6+phase*2:horizontal<6?-5:0;
     if(speed)move(p,delta.setY(0).normalize().multiplyScalar(speed*dt),1.18);
-    lift+=((skill?1:0)-lift)*(1-Math.exp(-dt*10));
-    model.pose(time,lift,enemy.air?0:speed/10);
+    model.pose(dt,enemy.air,speed,!!skill,phase);
   }
   function update(dt) {
     if(state==='idle')return;
@@ -379,6 +380,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
       if(Math.floor(time*12)!==Math.floor((time-dt)*12))flash(source,s.color,2.4,.19);
       if(s.id===4 && s.startHp-enemy.hp>=150) {
         announce('回溯已打断');
+        model.interrupt(enemy.air);
         impact(source,true);
         skill=null;
         delay=1.2;

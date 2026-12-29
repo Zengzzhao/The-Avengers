@@ -1,68 +1,99 @@
-// Thanos 4K Retextured by JonnyMANSON, CC BY 4.0. Source and changes in README.md.
+// Titan Clean 02 / JonnyMANSON, CC BY 4.0. Source and changes in README.md.
 function prepareThanos(T,asset,reflection) {
   const root=asset.scene, g=new T.Group();
+  const body=root.getObjectByName('Titan');
+  const {stoneVertices}=body.userData;
   g.add(root);
-  root.updateMatrixWorld(true);
-  const bounds=new T.Box3().setFromObject(root,true);
-  const scale=4.1/(bounds.max.y-bounds.min.y);
-  const center=bounds.getCenter(new T.Vector3());
-  root.scale.multiplyScalar(scale);
-  root.position.addScaledVector(new T.Vector3(center.x,bounds.min.y,center.z),-scale);
-  root.updateMatrixWorld(true);
+  // 只按身体的绑定姿势定高，剑尖和动作范围不参与碰撞体缩放。
+  const bounds=new T.Box3().setFromBufferAttribute(body.geometry.attributes.position);
+  root.scale.setScalar(4.1/(bounds.max.y-bounds.min.y));
+  body.castShadow=body.receiveShadow=true;
+  body.frustumCulled=false;
+  body.material.envMap=reflection;
+  body.material.envMapIntensity=.88;
 
-  // 幻象只需中立姿势的轮廓，复用一份合并的静态几何体，不再驱动额外的骨架。
-  const positions=[], indices=[], v=new T.Vector3();
-  root.traverse(o=>{
-    if(!o.isMesh)return;
-    o.castShadow=o.receiveShadow=true;
-    o.frustumCulled=false;
-    o.material.envMap=reflection;
-    o.material.envMapIntensity=.88;
-    const base=positions.length/3;
-    for(let i=0;i<o.geometry.attributes.position.count;i++) {
-      o.getVertexPosition(i,v).applyMatrix4(o.matrixWorld);
-      positions.push(v.x,v.y,v.z);
-    }
-    for(const index of o.geometry.index.array)indices.push(base+index);
-  });
-  const echo=new T.BufferGeometry();
-  echo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  echo.setIndex(indices);
-  echo.computeVertexNormals();
-
-  // 将角色空间的转轴换到每个关节的父级，保留 FBX 原有绑定方向。
-  function joint(name,axis) {
-    const bone=root.getObjectByName(name);
-    const rest=bone.quaternion.clone();
-    axis.applyQuaternion(bone.parent.getWorldQuaternion(new T.Quaternion()).invert());
-    return angle=>bone.quaternion.setFromAxisAngle(axis,angle).multiply(rest);
-  }
-  const arm=joint('Shoulder_L_077',new T.Vector3(1,0,0));
-  const elbow=joint('Elbow_L_080',new T.Vector3(1,0,0));
-  const fist=joint('Shoulder_R_015',new T.Vector3(1,0,0));
-  const torso=joint('Chest_M_013',new T.Vector3(0,1,0));
-  const legs=['Hip_L_0111','Hip_R_02'].map(name=>joint(name,new T.Vector3(1,0,0)));
-  const stones=['Blue','Yellow','Red','Purple','Green','Orenge'].map(color=>{
-    let stone;
-    root.traverse(o=>{if(o.name.startsWith('Rock_Jnt_'+color+'_'))stone=o});
-    return stone||root.getObjectByName('Wrist_L_083');
-  });
   const mixer=new T.AnimationMixer(root);
-  const defeat=mixer.clipAction(asset.animations[0]);
-  defeat.setLoop(T.LoopOnce,1);
-  defeat.clampWhenFinished=true;
-  function pose(time,lift,walk) {
-    const step=Math.sin(time*9)*walk;
-    arm(-.16-lift*1.05-step*.32);
-    elbow(-.18-lift*.31);
-    fist(-.23+step*.38);
-    torso(-lift*.24+.06*Math.sin(time*3));
-    legs[0](step*.44);
-    legs[1](-step*.44);
+  const actions=new Map();
+  for(const clip of asset.animations) {
+    // 位置和飞行高度由追击逻辑负责，保留髋部起伏和根旋转。
+    clip.tracks=clip.tracks.filter(track=>track.name!=='Root.position');
+    actions.set(clip.name,mixer.clipAction(clip));
   }
-  return {g,echo,pose,stone:i=>stones[i].getWorldPosition(new T.Vector3()),
-    die(){defeat.reset().play()},
-    animateDeath(dt){mixer.update(dt)},
-    reset(){mixer.stopAllAction();pose(0,0,0)}
+  let current,hold=0;
+  function play(name,loop=false,rate=1) {
+    const next=actions.get(name);
+    if(loop && next===current) {
+      next.timeScale=rate;
+      return;
+    }
+    next.reset().setLoop(loop?T.LoopRepeat:T.LoopOnce,loop?Infinity:1);
+    next.clampWhenFinished=!loop;
+    next.timeScale=rate;
+    if(rate<0)next.time=next.getClip().duration;
+    if(current && current!==next) {
+      current.fadeOut(.14);
+      next.fadeIn(.14);
+    }
+    next.play();
+    current=next;
+  }
+  function reset() {
+    mixer.stopAllAction();
+    current=null;
+    hold=0;
+    play('F01_Idle',true);
+    mixer.update(0);
+  }
+  reset();
+  root.updateMatrixWorld(true);
+  // 两个幻象共享待机轮廓和原网格索引，不复制装备、形态键或骨架。
+  const echo=new T.BufferGeometry(), point=new T.Vector3();
+  const positions=new Float32Array(body.geometry.attributes.position.count*3);
+  for(let i=0;i<positions.length;i+=3) {
+    body.getVertexPosition(i/3,point).applyMatrix4(body.matrixWorld).toArray(positions,i);
+  }
+  echo.setAttribute('position',new T.BufferAttribute(positions,3));
+  echo.setIndex(body.geometry.index);
+
+  // 顺序与 finale.js 的空间、心灵、现实、力量、时间、灵魂一致。
+  const ground=['F12_Fold_Out','F27_Raise','F26_Expand','F29_Release','F24_Time','F25_Time_Soul'];
+  const aerial=['F12_Fold_Out_Air','F27_Raise_Air','F25_Triple_Air','F29_Release_Air',
+    'F25_Time_Soul_Air','D14_Gauntlet_Pull_Air'];
+  function cast(id,air,duration) {
+    const name=(air?aerial:ground)[id];
+    // F29 在第 48 帧射出光束，余下的后坐动作在命中后播放。
+    const cue=id===3 ? 48/60 : actions.get(name).getClip().duration;
+    play(name,false,cue/duration);
+    hold=0;
+  }
+  function release(id,air) {
+    if(id===0)play(air?'F13_Fold_In_Air':'F13_Fold_In',false,2);
+    if(id===4)play('F23_Rewind',false,1.4);
+    hold=id===4 ? 1.05 : id===0 ? .65 : id===3 ? .38 : .12;
+  }
+  function interrupt(air) {
+    play(air?'F41_Cut_Palm_Air':'F41_Cut_Palm',false,1.45);
+    hold=.7;
+  }
+  function pose(dt,air,speed,casting,phase) {
+    hold=Math.max(0,hold-dt);
+    if(!casting && !hold) {
+      if(air)play(speed>0?'F07_Cruise':speed<0?'F08_Cruise':'F06_Hover',true);
+      else if(speed)play('A04_Combat_Walk_Loop_Free',true,speed<0?-1.4:1+speed*.08);
+      else play(phase===1?'F01_Idle':'F02_Half_Fist',true);
+    }
+    mixer.update(dt);
+  }
+  function stone(i) {
+    // 用手套表面的蒙皮顶点定位，包含手指形态变化和本帧传送位移。
+    g.updateMatrixWorld(true);
+    return body.getVertexPosition(stoneVertices[i],new T.Vector3()).applyMatrix4(body.matrixWorld);
+  }
+  function animateDeath(dt) {
+    mixer.update(dt);
+    if(current===actions.get('H10_Kneel_Flow') && current.paused)play('H12_Death_Flow');
+  }
+  return {g,echo,pose,stone,cast,release,interrupt,reset,animateDeath,
+    die(){play('H10_Kneel_Flow',false,1.5)}
   };
 }
