@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<base href="../">
+<title>灭霸最终战回归测试</title>
+<pre id="result">正在加载实战模型…</pre>
+<script src="vendor/three.r170.min.js"></script>
+<script src="js/thanos.js"></script>
+<script src="js/titan-skills.js"></script>
+<script src="js/finale.js"></script>
+<script>
+'use strict';
+// 用真实模型、混合器与最终战循环，隔离城市场景、音频和输入。
+const output=document.getElementById('result');
+function assert(ok,msg){if(!ok)throw new Error(msg)}
+async function test(){
+  const T=THREE, v=(...a)=>new T.Vector3(...a), scene=new T.Scene();
+  const refs={}, $=id=>refs[id]??=document.createElement('div');
+  const enemies=[], hero={position:v()}, noop=()=>{};
+  const moves=new Set(), clips=new Set(), transitions=new Set(), stones=new Set();
+  const prepare=prepareThanos, factory=createTitanSkills;
+  let damage=0, collapses=0;
+  window.prepareThanos=(...args)=>{
+    const model=prepare(...args), cast=model.cast;
+    model.cast=(id,...rest)=>{stones.add(id);cast(id,...rest)};
+    return model;
+  };
+  window.createTitanSkills=options=>{
+    const combat=factory(options), {start,update}=combat;
+    assert([1,2,3].map(combat.count).join()==='9,10,10','阶段技能数量不符');
+    combat.start=(...args)=>{
+      const s=start(...args);
+      (s.transition?transitions:moves).add(s.name);
+      return s;
+    };
+    combat.update=(s,...rest)=>{
+      const done=update(s,...rest);
+      clips.add(s.clip);
+      return done;
+    };
+    return combat;
+  };
+  const check=p=>assert(p.toArray().every(Number.isFinite),'非有限坐标');
+  const duel=createFinale({
+    T,scene,enemies,hero,$,reflection:null,chest:()=>hero.position.clone().add(v(0,1.65,0)),
+    damage:{trace:()=>null,ram:noop,blast:noop,structure:{damage(){collapses++}}},
+    buildings:Array.from({length:12},(_,x)=>({x,z:4,walls:[{}]})),
+    curb:()=>0,blocked:()=>false,move:(p,d)=>p.add(d),shoot:(_,p,d)=>{check(p);check(d)},
+    captain:{preload:noop,update:noop,reset:noop,status:()=>''},hurtPlayer:n=>{damage+=n;return n},
+    restore:noop,clearHostiles:noop,flash:check,impact:check,audio:{play:noop},direction:()=>v(0,0,1)
+  });
+  for(const airborne of [false,true]){
+    hero.position.set(0,airborne?14:0,0);
+    for(const set of [moves,clips,transitions,stones])set.clear();
+    damage=collapses=0;
+    duel.begin();
+    for(let i=0;i<500&&!enemies.length;i++){
+      duel.update(.1);
+      await new Promise(resolve=>setTimeout(resolve,30));
+    }
+    const boss=enemies[0];
+    assert(boss?.hp===3600,'入场失败 '+duel.hud());
+    for(let i=0;i<15000&&boss.hp>0;i++){
+      if(i===1580&&airborne)assert(duel.revive()&&!duel.canRevive(),'复活次数');
+      duel.update(1/30);
+      if(i%5===0){
+        duel.hud();
+        for(const o of scene.children[0].children){check(o.position);check(o.scale);check(o.quaternion)}
+        const contact=airborne && boss.weak?boss.weak.clone():boss.g.position;
+        boss.hp-=duel.receive(100,!airborne,contact);
+      }
+      check(boss.g.position);
+    }
+    assert(!boss.hp&&damage>0,'战斗未结束或未造成伤害');
+    assert(moves.size===29&&transitions.size===2&&stones.size===6,'技能或过场缺失');
+    assert(clips.has(airborne?'P2_02_AirRift_Hit':'P2_02_Rift_Hit'),'瞬斩分支');
+    if(airborne){
+      assert(clips.has('P3_10_Snap_Break')&&!collapses,'响指打断');
+      assert(clips.has('P3_06_Rewind_Break')&&clips.has('P2_08_Relay_Crack1'),'引导打断');
+    }else assert(collapses===6,'响指应破坏六栋建筑');
+    duel.defeat();
+    for(let i=0;i<300;i++)duel.update(1/30);
+    assert(duel.won,'落败');
+    duel.reset();
+    assert(!duel.won&&!enemies.length&&!scene.children[0].children.length,'清场');
+  }
+  output.textContent='通过 · 地面与空中各 29 招、2 次觉醒、6 种宝石、响指释放与打断、复活、胜利和重开';
+}
+test().catch(error=>{output.textContent=error.stack;console.error(error)});
+</script>
+</html>

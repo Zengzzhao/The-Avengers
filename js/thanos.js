@@ -12,16 +12,36 @@ function prepareThanos(T,asset,reflection) {
   body.material.envMap=reflection;
   body.material.envMapIntensity=.88;
 
+  // 剑的零件相对剑柄固定。按材质合批，保留剑柄、两端挂点和投剑轨道。
+  const blade=root.getObjectByName('Blade');
+  const tips=['Tip_L','Tip_R'].map(name=>root.getObjectByName(name));
+  const batches=new Map();
+  root.updateMatrixWorld(true);
+  const inverse=blade.matrixWorld.clone().invert();
+  blade.traverse(o=>{
+    if(!o.isMesh)return;
+    if(!batches.has(o.material))batches.set(o.material,[]);
+    batches.get(o.material).push(o.geometry.clone().applyMatrix4(
+      new T.Matrix4().multiplyMatrices(inverse,o.matrixWorld)));
+  });
+  for(const o of [...blade.children])if(!tips.includes(o))blade.remove(o);
+  for(const [mat,parts] of batches) {
+    mat.envMap=reflection;
+    const mesh=new T.Mesh(T.mergeGeometries(parts),mat);
+    blade.add(mesh);
+    for(const part of parts)part.dispose();
+  }
+
   const mixer=new T.AnimationMixer(root);
   const actions=new Map();
   for(const clip of asset.animations) {
     // 位置和飞行高度由追击逻辑负责，保留髋部起伏和根旋转。
     clip.tracks=clip.tracks.filter(track=>track.name!=='Root.position');
-    actions.set(clip.name,mixer.clipAction(clip));
+    actions.set(clip.name,clip);
   }
   let current,hold=0;
   function play(name,loop=false,rate=1) {
-    const next=actions.get(name);
+    const next=mixer.clipAction(actions.get(name));
     if(loop && next===current) {
       next.timeScale=rate;
       return;
@@ -41,8 +61,9 @@ function prepareThanos(T,asset,reflection) {
     mixer.stopAllAction();
     current=null;
     hold=0;
-    play('F01_Idle',true);
+    play('Blade_Idle',true);
     mixer.update(0);
+    updateVisibility();
   }
   reset();
   root.updateMatrixWorld(true);
@@ -62,7 +83,7 @@ function prepareThanos(T,asset,reflection) {
   function cast(id,air,duration) {
     const name=(air?aerial:ground)[id];
     // F29 在第 48 帧射出光束，余下的后坐动作在命中后播放。
-    const cue=id===3 ? 48/60 : actions.get(name).getClip().duration;
+    const cue=id===3 ? 48/60 : actions.get(name).duration;
     play(name,false,cue/duration);
     hold=0;
   }
@@ -78,11 +99,29 @@ function prepareThanos(T,asset,reflection) {
   function pose(dt,air,speed,casting,phase) {
     hold=Math.max(0,hold-dt);
     if(!casting && !hold) {
-      if(air)play(speed>0?'F07_Cruise':speed<0?'F08_Cruise':'F06_Hover',true);
+      if(phase<3) {
+        const moves=phase===1?['Blade_Idle','Blade_Run','B30_Hover']:['E01_Active_Idle','E02_Walk_Loop','E09_Hover'];
+        play(moves[air?2:speed?1:0],true,air||!speed?1:speed<0?-1.3:1.6);
+      }
+      else if(air)play(speed>0?'F07_Cruise':speed<0?'F08_Cruise':'F06_Hover',true);
       else if(speed)play('A04_Combat_Walk_Loop_Free',true,speed<0?-1.4:1+speed*.08);
       else play(phase===1?'F01_Idle':'F02_Half_Fist',true);
     }
     mixer.update(dt);
+    updateVisibility();
+  }
+  // 动作、特效、判定使用同一 60 Hz 时间轴，分支可直接跳到命中或打断帧。
+  function sample(name,frame,dt) {
+    if(current.getClip().name!==name || !current.paused)play(name);
+    hold=0;
+    current.paused=true;
+    current.time=Math.min(frame/60,current.getClip().duration);
+    mixer.update(dt);
+    updateVisibility();
+    g.updateMatrixWorld(true);
+  }
+  function updateVisibility() {
+    blade.visible=blade.scale.x>.001;
   }
   function stone(i) {
     // 用手套表面的蒙皮顶点定位，包含手指形态变化和本帧传送位移。
@@ -91,9 +130,17 @@ function prepareThanos(T,asset,reflection) {
   }
   function animateDeath(dt) {
     mixer.update(dt);
-    if(current===actions.get('H10_Kneel_Flow') && current.paused)play('H12_Death_Flow');
+    updateVisibility();
+    if(current.getClip().name==='H10_Kneel_Flow' && current.paused)play('H12_Death_Flow');
   }
-  return {g,echo,pose,stone,cast,release,interrupt,reset,animateDeath,
+  return {g,echo,pose,stone,cast,release,interrupt,reset,animateDeath,sample,
+    frames:name=>actions.get(name).duration*60,
+    sword:()=>blade.getWorldPosition(new T.Vector3()),
+    placeSword(p){
+      blade.position.copy(blade.parent.worldToLocal(p.clone()));
+      blade.updateMatrixWorld(true);
+    },
+    tips:()=>tips.map(t=>t.getWorldPosition(new T.Vector3())),
     die(){play('H10_Kneel_Flow',false,1.5)}
   };
 }

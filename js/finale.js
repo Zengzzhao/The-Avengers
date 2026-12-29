@@ -1,6 +1,6 @@
 // 最终战只使用模拟时间。异步加载只填充模型缓存，出场、施法、胜负都在主循环内推进。
 function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,captain,
-                       hurtPlayer,restore,clearHostiles,flash,impact,audio,direction,$}) {
+                       hurtPlayer,restore,clearHostiles,flash,impact,audio,direction,$,buildings=[]}) {
   const stones=[
     ['空间',0x409fff,'传送门 · 留意蓝色出口',.85],
     ['心灵',0xffdb38,'精神震荡 · 离开黄圈',1.12],
@@ -28,6 +28,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     return gem;
   });
   let model,enemy,loading=false,failed=false,retry=0,state='idle';
+  let combat,moveSkill=null,sequence=0,gemAfter=0;
   let time=0,delay=0,step=0,phase=1,skill=null,stun=0,freeze=0,rewinds=0;
   let volley=0,notice='',noticeTime=0;
   let revived=false, grace=0;
@@ -97,6 +98,8 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     flash(center,color,9,.52);
   }
   function clearEffects() {
+    combat?.reset();
+    moveSkill=null;
     for(const o of [...fx.children])remove(o);
     echoes.length=hazards.length=0;
     skill=null;
@@ -120,6 +123,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     grace=0;
     time=step=rewinds=noticeTime=0;
     phase=1;
+    sequence=gemAfter=0;
   }
   // 优先选择视野内且射线畅通的位置，街道狭窄时沿多个方位缩短传送距离。
   function destination(angle,distance) {
@@ -149,6 +153,8 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     g.rotation.y=Math.atan2(hero.position.x-g.position.x,hero.position.z-g.position.z);
     scene.add(g);
     enemy={g,hp:maxHp,maxHp,final:true,air:false};
+    combat=createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,destination,
+      add,line,align,zone,portal,ring,shell,flash,impact,audio,hurt,history,buildings,announce});
     enemies.push(enemy);
     state='duel';
     delay=1.35;
@@ -157,13 +163,15 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     $('ally').hidden=false;
     portal(g.position,1.5);
     audio.play('slam');
-    announce('无限手套已激活 · 装甲修复完成',1.25);
+    announce('双刃剑 · 装甲修复完成',1.25);
   }
   function revive() {
     if(!canRevive())return false;
     revived=true;
     // 只清理当前攻击，保留灭霸血量、阶段、回溯记录和街区破坏。
+    const transition=moveSkill?.transition;
     clearEffects();
+    if(transition)moveSkill=combat.start(phase,0,enemy.air,true);
     clearHostiles();
     restore();
     grace=3;
@@ -241,7 +249,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     const [,color,,base]=stones[id];
     const duration=base-(phase-1)*.08;
     const p=chest(), radius=[0,8,0,6.5,0,5][id];
-    skill={id,color,left:duration,duration,p,radius,startHp:enemy.hp};
+    skill={id,color,left:duration,duration,p,radius,received:0};
     model.cast(id,enemy.air,duration);
     if(id===0) {
       const offset=enemy.g.position.clone().sub(hero.position);
@@ -338,6 +346,50 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     if(speed)move(p,delta.setY(0).normalize().multiplyScalar(speed*dt),1.18);
     model.pose(dt,enemy.air,speed,!!skill,phase);
   }
+  // 按招式分配护甲段，避免满火力时提前几分钟停在 1 HP。
+  function floorHp() {
+    const thresholds=[maxHp,maxHp*.65,maxHp*.30,0];
+    const count=combat.count(phase);
+    const open=Math.min(count,sequence+1);
+    const floor=Math.round(T.MathUtils.lerp(thresholds[phase-1],thresholds[phase],open/count));
+    const resolved=moveSkill?.defused || (moveSkill?.snapped && moveSkill.frame>=660);
+    if(phase===3 && sequence<count && !resolved)
+      return Math.max(1,floor);
+    return floor;
+  }
+  function receive(amount,ally,contact) {
+    if(state!=='duel'||moveSkill?.transition)return 0;
+    const dealt=combat.receive(moveSkill,amount,ally,contact);
+    if(moveSkill?.channel)moveSkill.received+=dealt;
+    if(skill?.id===4)skill.received+=dealt;
+    return Math.min(dealt,Math.max(0,enemy.hp-floorHp()));
+  }
+  function nextAttack() {
+    const count=combat.count(phase);
+    if(phase<3 && sequence>=count && enemy.hp<=floorHp()){
+      phase++;
+      sequence=gemAfter=0;
+      clearEffects();
+      clearHostiles();
+      moveSkill=combat.start(phase,0,enemy.air,true);
+      return;
+    }
+    // 第三阶段在前六个大招间穿插原有六宝石技能，保留全部战斗机制。
+    if(phase===3 && (sequence>=count || gemAfter<Math.min(sequence,6))) {
+      gemAfter++;
+      cast();
+      return;
+    }
+    const p=enemy.g.position;
+    const sight=chestOfBoss().sub(chest()), distance=sight.length();
+    if(p.distanceTo(hero.position)>32 || damage.trace(chest(),sight.normalize(),distance)) {
+      const exit=destination(time,14);
+      portal(p,.58);portal(exit,.85);
+      p.copy(exit);
+      enemy.air=p.y>curb(p)+.4;
+    }
+    moveSkill=combat.start(phase,sequence%count,enemy.air);
+  }
   function update(dt) {
     if(state==='idle')return;
     if(state==='waiting') {
@@ -359,10 +411,9 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
       const o=fx.children[i];
       if((o.userData.life-=dt)<=0)remove(o);
     }
-    phase=Math.max(phase,enemy.hp<=maxHp*.3?3:enemy.hp<=maxHp*.65?2:1);
-    if(!history.length || time-history[history.length-1].time>=.1)history.push({time,hp:enemy.hp});
+    if(!history.length || time-history[history.length-1].time>=.1)history.push({time,hp:enemy.hp,p:enemy.g.position.clone()});
     while(history.length>1 && history[1].time<=time-4)history.shift();
-    pursue(dt);
+    if(!moveSkill)pursue(dt);
     if(!freeze)captain.update(dt,enemy,destination);
     // 队友可能在本帧击败灭霸。胜利后停止处理剩余的技能和伤害。
     if(state==='won')return;
@@ -371,6 +422,16 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
       return;
     }
     updateReality(dt);
+    combat.updateFX(dt);
+    if(moveSkill) {
+      const fast=enemy.hp<=floorHp();
+      if(combat.update(moveSkill,dt,fast)){
+        if(!moveSkill.transition)sequence++;
+        moveSkill=null;
+        delay=fast ? .35 : .75;
+      }
+      return;
+    }
     if(skill) {
       const s=skill;
       s.left-=dt;
@@ -378,7 +439,7 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
       if(s.guide)align(s.guide,source,s.p,.038+.055*(1-s.left/s.duration));
       if(s.orb)s.orb.position.lerpVectors(source,s.p,1-s.left/s.duration);
       if(Math.floor(time*12)!==Math.floor((time-dt)*12))flash(source,s.color,2.4,.19);
-      if(s.id===4 && s.startHp-enemy.hp>=150) {
+      if(s.id===4 && s.received>=150) {
         announce('回溯已打断');
         model.interrupt(enemy.air);
         impact(source,true);
@@ -390,10 +451,10 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
         delay=s.id===4?1.55:1.32-phase*.22;
       }
     } else {
-      if((delay-=dt)<=0)cast();
-      else if((volley-=dt)<=0 && !freeze && !stun) {
-        bolt(model.stone(3),phase===3?3:1);
-        volley=phase===1?1.25:.86;
+      if((delay-=dt)<=0)nextAttack();
+      else if(phase===3 && (volley-=dt)<=0 && !freeze && !stun) {
+        bolt(model.stone(3),3);
+        volley=.86;
       }
     }
   }
@@ -405,26 +466,30 @@ function createFinale({T,scene,reflection,enemies,chest,hero,damage,curb,blocked
     if(state==='won')return '灭霸已击败 · 任务完成';
     if(state!=='duel')return '';
     $('allyAction').textContent=captain.status();
-    $('titanHp').textContent=enemy.hp+' / '+maxHp;
-    $('titanPhase').textContent=['','I','II','III'][phase];
+    const armor=moveSkill?.transition?'觉醒中':enemy.hp<=floorHp()?'本段破甲':'';
+    $('titanHp').textContent=(armor?armor+'  ':'')+enemy.hp+' / '+maxHp;
+    $('titanPhase').textContent=['','I','II','III'][phase]+(moveSkill&&!moveSkill.transition?
+      ' · '+(moveSkill.index+1)+'/'+combat.count(phase):'');
     meter.style.transform='scaleX('+enemy.hp/maxHp+')';
     const active=freeze?4:stun?1:skill?.id;
-    icons.forEach((icon,i)=>icon.classList.toggle('lit',i===active));
-    panel.style.setProperty('--gem',icons[active]?.style.color||'#ffd48e');
+    icons.forEach((icon,i)=>icon.classList.toggle('lit',i===active||moveSkill?.gems.includes(i)||
+      (phase>1&&stones[i][1]===moveSkill?.color)));
+    panel.style.setProperty('--gem',moveSkill?'#'+moveSkill.color.toString(16).padStart(6,'0'):icons[active]?.style.color||'#ffd48e');
     $('hud').dataset.control=freeze?'frozen':stun?'stunned':'';
     if(grace>0)hint.textContent='装甲已重启 · 灭霸恢复攻击倒计时  '+grace.toFixed(1)+' s';
     else if(stun)hint.textContent='心灵眩晕  '+stun.toFixed(1)+' s';
     else if(freeze)hint.textContent='时间冻结  '+freeze.toFixed(1)+' s  ·  '+notice;
+    else if(moveSkill)hint.textContent=combat.hint(moveSkill);
     else if(skill) {
       const [name,,tip]=stones[skill.id];
-      const remaining=150-(skill.startHp-enemy.hp);
+      const remaining=150-skill.received;
       const prompt=skill.id===4?tip.replace('150',Math.max(0,remaining)):tip;
       hint.textContent=name+'  /  '+prompt+'  '+skill.left.toFixed(1)+' s';
     } else hint.textContent=noticeTime>0?notice:'锁定真身 · 躲避弹幕';
     return '';
   }
-  return {preload,begin,defeat,update,hud,reset,canRevive,revive,
-    get danger(){return skill?.radius>0 ? skill : null},
+  return {preload,begin,defeat,update,hud,reset,canRevive,revive,receive,
+    get danger(){return moveSkill?.radius>0 ? moveSkill : skill?.radius>0 ? skill : null},
     get locked(){return stun>0 || freeze>0},
     get frozen(){return freeze>0},
     get won(){return state==='won'}

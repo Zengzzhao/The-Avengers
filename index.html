@@ -713,6 +713,7 @@
   <script src="./js/pedestrians.js"></script>
   <script src="./js/combat.js?v=2"></script>
   <script src="./js/thanos.js"></script>
+  <script src="./js/titan-skills.js"></script>
   <script src="./js/captain.js"></script>
   <script src="./js/finale.js"></script>
   <script src="./js/wreckage.js?v=2"></script>
@@ -2898,7 +2899,11 @@
     const salvo=createMissileLock({T,camera,enemies,chest,targetPosition,damage,audio,launch:launchRocket});
     // 巨兽各段用独立命中球，共享生命值。
     function targets(e) {
-      if(e.final)return [targetOf(e),e.g.position.clone().add(vec(0,3.44,0)),e.g.position.clone().add(vec(0,.96,0))];
+      if(e.final) {
+        const points=[targetOf(e),e.g.position.clone().add(vec(0,3.44,0)),e.g.position.clone().add(vec(0,.96,0))];
+        if(e.weak)points.unshift(e.weak.clone());
+        return points;
+      }
       if(!e.boss) return [targetOf(e)];
       return [targetOf(e),...models.beast.joints.map(o=>
         o.position.clone().applyQuaternion(e.g.quaternion).add(e.g.position))];
@@ -3077,8 +3082,12 @@
         spark(p,v,.24+Math.random()*.42,.04+Math.random()*.065,i%2?0xff812e:0xffdf83,15);
       }
     }
-    function hit(e,amount,impulse,fromAlly=false,webDur=0) {
+    function hit(e,amount,impulse,fromAlly=false,webDur=0,contact=null) {
       if(e.hp<=0)return;
+      if(e.final) {
+        amount=finale.receive(amount,fromAlly,contact);
+        if(!amount)return;
+      }
       e.hp=Math.max(0,e.hp-amount);
       if (webDur>0) {
         e.webbed=max(e.webbed||0,webDur);
@@ -3138,7 +3147,7 @@
         for(const target of targets(e)) {
           const delta=target.sub(p),distance=delta.dot(d);
           if(distance>0 && distance<beamLength && delta.addScaledVector(d,-distance).lengthSq()<16) {
-            hit(e,100,d);
+            hit(e,100,d,false,0,p.clone().addScaledVector(d,distance));
             break;
           }
         }
@@ -3854,7 +3863,7 @@
               flash(contact,0xffbc45,3,.115,.25);
               for(let j=0;j<10;j++) spark(contact,vec(random()-.5,random()-.3,random()-.5).multiplyScalar(15),.18,.019,0xffcc73,7);
             }
-            hit(victim,dmg,s.v,false,isWebShot ? (s.kind==='webHoming'?3.2:2.2) : 0);
+            hit(victim,dmg,s.v,false,isWebShot ? (s.kind==='webHoming'?3.2:2.2) : 0,path.at(first,vec()));
             s.life=0;
           }
         }
@@ -3964,7 +3973,7 @@
       }
     }
     const finale=createFinale({
-      T,scene,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,hurtPlayer,
+      T,scene,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,hurtPlayer,buildings,
       captain,restore:restoreArmor,
       clearHostiles,flash,impact,audio,direction,$
     });
