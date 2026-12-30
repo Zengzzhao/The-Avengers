@@ -1,6 +1,6 @@
 // 最终战只使用模拟时间。异步加载只填充模型缓存，出场、施法、胜负都在主循环内推进。
 function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,captain,
-                       hurtPlayer,restore,clearHostiles,flash,impact,audio,direction,$,buildings=[],arena,shots=[]}) {
+                       hurtPlayer,restore,clearHostiles,flash,impact,audio,direction,$,shock,buildings=[],arena,shots=[]}) {
   const stones=[
     ['空间',0x409fff,'传送门 · 留意蓝色出口',.85],
     ['心灵',0xffdb38,'精神震荡 · 离开红圈',1.12],
@@ -15,6 +15,11 @@ function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,
   const ring=new T.TorusGeometry(1,.028,7,64);
   const shell=new T.SphereGeometry(1,32,16);
   const rod=new T.CylinderGeometry(1,1,1,12);
+  const skillGeometry={
+    rock:new T.IcosahedronGeometry(1,0),
+    arc:new T.TorusGeometry(1,.034,8,36,Math.PI*.78),
+    wave:new T.TorusGeometry(1,.024,8,80,Math.PI*2-1.14)
+  };
   const up=v(0,1,0);
   const fx=new T.Group();
   scene.add(fx);
@@ -35,13 +40,14 @@ function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,
   const targetAir=()=>hero.position.y>curb(hero.position)+2;
   const ceilings=[0,0,6,arena?.ceiling??12];
   const flightLimit=()=>state==='duel'||state==='won'?ceilings[phase]:200;
-  let direct=false;
+  let direct=false,warming=false,warmed=false;
   let volley=0,notice='',noticeTime=0;
   let revived=false, grace=0;
   const canRevive=()=>state==='duel' && !revived;
   const chestOfBoss=()=>enemy.g.position.clone().add(v(0,2.2));
   function preload() {
     captain.preload();
+    titanMoonTerrain.prepare((navigator.hardwareConcurrency||8)<=4 || (navigator.deviceMemory||8)<=4);
     if(loading || model)return;
     loading=true;
     new T.GLTFLoader().loadAsync('./assets/thanos/duel.gltf').then(asset=>{
@@ -57,9 +63,17 @@ function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,
     notice=text;
     noticeTime=seconds;
   }
+  // 按几何体隔离自定义着色器。投射物持有 mesh 引用直到下一帧，只回收材质。
+  const spare=new WeakMap();
   function add(geometry,p,color,size,opacity,life=Infinity) {
-    const material=new T.MeshBasicMaterial({color,transparent:true,opacity,
-      depthWrite:false,toneMapped:false,blending:T.AdditiveBlending});
+    let bin=spare.get(geometry);
+    if(!bin)spare.set(geometry,bin=[]);
+    const material=bin.pop()||new T.MeshBasicMaterial({
+      transparent:true,depthWrite:false,toneMapped:false});
+    material.blending=T.AdditiveBlending;
+    material.side=T.FrontSide;
+    material.color.set(color);
+    material.opacity=opacity;
     const mesh=new T.Mesh(geometry,material);
     mesh.position.copy(p);
     mesh.scale.setScalar(size);
@@ -69,7 +83,9 @@ function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,
   }
   function remove(o) {
     fx.remove(o);
-    o.material.dispose();
+    const bin=spare.get(o.geometry);
+    if(bin&&bin.length<32&&o.material.side===T.FrontSide)bin.push(o.material);
+    else o.material.dispose();
   }
   function line(a,b,color,radius,opacity,life) {
     const beam=add(rod,a,color,1,opacity,life);
@@ -119,6 +135,7 @@ function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,
   }
   function reset() {
     visuals?.hide();
+    visuals?.fade(1);
     clearEffects();
     arena?.reset();
     captain.reset();
@@ -170,8 +187,8 @@ function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,
     g.rotation.y=Math.atan2(hero.position.x-g.position.x,hero.position.z-g.position.z);
     scene.add(g);
     enemy={g,hp:maxHp,maxHp,final:true,air:false};
-    combat=createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,destination,arena,warn,
-      add,line,align,zone,portal,ring,shell,flash,impact,audio,hurt,history,buildings,announce});
+    combat=createTitanSkills({T,skillGeometry,model,enemy,hero,chest,damage,blocked,move,curb,destination,arena,warn,
+      add,line,align,zone,portal,ring,shell,flash,impact,audio,groundHit:shock,hurt,history,buildings,announce});
     enemies.push(enemy);
     state='duel';
     delay=1.35;
@@ -300,8 +317,9 @@ function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,
     damage.ram(end,s.radius);
     damage.blast(end,1.6);
     impact(end,true);
+    shock?.(end,6,s.color);
     zone(end,s.radius,s.color,.35);
-    audio.play('beam');
+    audio.play('stoneBeam');
   }
   function release(s) {
     const source=model.stone(s.id);
@@ -430,15 +448,29 @@ function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,
     }
     warn.end();
   }
+  async function warmEntry(){
+    warming=true;
+    try{
+      visuals??=createTitanFX(T,scene,camera,model,hero);
+      await arena.warm(model.g,captain.group,visuals.openingBlade());
+    }catch(error){
+      console.warn('战场预热失败，改用按需加载',error);
+    }finally{
+      warmed=true;
+      warming=false;
+    }
+  }
   function advance(dt) {
     if(state==='waiting') {
       delay=Math.max(0,delay-dt);
       $('hud').style.setProperty('--veil',T.MathUtils.smoothstep(.45-delay,0,.45));
-      if(delay>0)return;
       if(!model) {
         if(failed && location.protocol!=='file:' && (retry-=dt)<=0)preload();
         return;
       }
+      // 先显示预告，利用剩余的预告时间预热。异步完成不能自行开战或推进过场。
+      if(arena?.warm&&!warmed&&!warming&&delay<1.2)warmEntry();
+      if(delay>0||warming)return;
       $('hud').classList.remove('arrival');
       if(!arena){spawn();return}
       state='intro';
@@ -462,6 +494,7 @@ function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,
       return;
     }
     time+=dt;
+    visuals?.fade(dt);
     stun=Math.max(0,stun-dt);
     freeze=Math.max(0,freeze-dt);
     noticeTime-=dt;
@@ -577,14 +610,17 @@ function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,
     hint.textContent=tip;
     return '';
   }
-  function paint(){
+  function paint(tier=0){
     if(!enemy||!camera||state==='idle'||state==='waiting')return;
     visuals??=createTitanFX(T,scene,camera,model,hero);
-    return visuals.update(phase,moveSkill,skill);
+    return visuals.update(phase,moveSkill,skill,tier);
   }
-  return {paint,preload,begin,defeat,update,hud,reset,canRevive,revive,receive,
+  return {paint,preload,begin,defeat,
+    contact(p,color,strength){visuals?.contact(p,color,strength)},
+    update,hud,reset,canRevive,revive,receive,
     get danger(){return moveSkill?.radius>0 ? moveSkill : skill?.radius>0 ? skill : null},
     get flightLimit(){return flightLimit()},
+    get covered(){return state==='waiting'&&delay===0},
     get entering(){return state==='waiting'||state==='intro'},
     get locked(){return this.entering || stun>0 || freeze>0},
     get frozen(){return freeze>0},

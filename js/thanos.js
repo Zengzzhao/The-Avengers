@@ -9,6 +9,8 @@ function prepareThanos(T,asset,reflection) {
   root.scale.setScalar(4.1/(bounds.max.y-bounds.min.y));
   body.castShadow=body.receiveShadow=true;
   body.frustumCulled=false;
+  // Three 即使不裁剪，也会为透明度排序计算蒙皮包围球。直接复用定高时的范围。
+  body.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
   body.material.envMap=reflection;
   body.material.envMapIntensity=.88;
 
@@ -68,14 +70,34 @@ function prepareThanos(T,asset,reflection) {
   }
   reset();
   root.updateMatrixWorld(true);
-  // 两个幻象共享待机轮廓和原网格索引，不复制装备、形态键或骨架。
+  // 第三阶段的两个幻象共用一份待机轮廓。保存待机骨骼矩阵，分批烘焙时不读取实战姿势。
   const echo=new T.BufferGeometry(), point=new T.Vector3();
   const positions=new Float32Array(body.geometry.attributes.position.count*3);
-  for(let i=0;i<positions.length;i+=3) {
-    body.getVertexPosition(i/3,point).applyMatrix4(body.matrixWorld).toArray(positions,i);
+  let idle=body.clone(false),cursor=0;
+  idle.skeleton=new T.Skeleton(body.skeleton.bones.map(b=>{
+    const bone=new T.Bone();
+    bone.matrixWorld.copy(b.matrixWorld);
+    return bone;
+  }),body.skeleton.boneInverses);
+  function bakeEcho(budget){
+    if(!idle)return;
+    const until=performance.now()+budget;
+    do{
+      const stop=Math.min(positions.length,cursor+3*1024);
+      for(;cursor<stop;cursor+=3)
+        idle.getVertexPosition(cursor/3,point).applyMatrix4(idle.matrixWorld).toArray(positions,cursor);
+    }while(cursor<positions.length&&performance.now()<until);
+    if(cursor===positions.length){
+      echo.setAttribute('position',new T.BufferAttribute(positions,3));
+      echo.setIndex(body.geometry.index);
+      idle=null;
+    }else scheduleEcho();
   }
-  echo.setAttribute('position',new T.BufferAttribute(positions,3));
-  echo.setIndex(body.geometry.index);
+  function scheduleEcho(){
+    if(window.requestIdleCallback)requestIdleCallback(()=>bakeEcho(2),{timeout:250});
+    else requestAnimationFrame(()=>bakeEcho(2));
+  }
+  scheduleEcho();
 
   // 顺序与 finale.js 的空间、心灵、现实、力量、时间、灵魂一致。
   const ground=['F12_Fold_Out','F27_Raise','F26_Expand','F29_Release','F24_Time','F25_Time_Soul'];
@@ -134,7 +156,9 @@ function prepareThanos(T,asset,reflection) {
     updateVisibility();
     if(current.getClip().name==='H10_Kneel_Flow' && current.paused)play('H12_Death_Flow');
   }
-  return {g,root,body,blade,clips:asset.animations,current:()=>current,echo,pose,stone,cast,release,interrupt,reset,animateDeath,sample,
+  return {g,root,body,blade,clips:asset.animations,current:()=>current,
+    get echo(){bakeEcho(Infinity);return echo},
+    pose,stone,cast,release,interrupt,reset,animateDeath,sample,
     frames:name=>actions.get(name).duration*60,
     sword:()=>blade.getWorldPosition(new T.Vector3()),
     placeSword(p){

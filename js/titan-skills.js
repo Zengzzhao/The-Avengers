@@ -1,14 +1,12 @@
 // Titan_Clean_02 的演示帧从 0 开始。这里只使用模拟时钟，不依赖渲染帧率。
-function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,destination,arena,warn,
-  add,line,align,zone,portal,ring,shell,flash,impact,audio,hurt,history,buildings,announce}) {
+function createTitanSkills({T,skillGeometry,model,enemy,hero,chest,damage,blocked,move,curb,destination,arena,warn,
+  add,line,align,zone,portal,ring,shell,flash,impact,audio,groundHit,hurt,history,buildings,announce}) {
   const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
   const up=v(0,1,0), pos=enemy.g.position, center=()=>pos.clone().add(v(0,2.2));
   const ice=0x64e6ff, blue=0x508aff, purple=0xca68ff, red=0xff394c;
   const green=0x41ffa2, gold=0xffdf53, orange=0xff8137, white=0xfffaff;
   const colors=[blue,gold,red,purple,green,orange];
-  const rock=new T.IcosahedronGeometry(1,0);
-  const arc=new T.TorusGeometry(1,.034,8,36,Math.PI*.78);
-  const wave=new T.TorusGeometry(1,.024,8,80,Math.PI*2-1.14);
+  const {rock,arc,wave}=skillGeometry;
   const flying=[], animated=[];
   const clamp=x=>Math.min(1,Math.max(0,x));
   const flat=d=>d.clone().setY(0).normalize();
@@ -200,7 +198,9 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
   }
   function repel(dir,n) {move(hero.position,flat(dir).multiplyScalar(n),.49)}
   function blast(p,r,n,c,ground=false) {
-    burst(p,c,r);audio.play('slam');
+    burst(p,c,r);
+    if(groundHit&&(ground||r>=5))groundHit(p,r,c);
+    else audio.play('slam');
     if(ground) {
       damage.ram(p,r*.65);
       damage.blast(p,1.2);
@@ -210,7 +210,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
   function cut(s,n,r=6) {
     const a=center(), b=point(a,s.dir,r*.55);
     slash(point(b,s.side,-3),point(b,s.side,3),s.color);
-    audio.play('shieldThrow');
+    audio.play('titanBlade');
     if(a.distanceTo(chest())<=r && flat(chest().sub(a)).dot(s.dir)>.18&&!trace(a,chest()))hurt(n,a);
   }
   function shootRay(s,a,p,n,width) {
@@ -236,7 +236,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
   function blades(s,count,angle,amount=9) {
     const d=chest().sub(center()).normalize();
     for(let i=0;i<count;i++)crescent(center(),polar(d,angle*(i-(count-1)/2)),s.color,amount,1.25,i*.4);
-    audio.play('shieldThrow');
+    audio.play('titanBlade');
   }
   function branch(s,name,frame=s.frame) {
     s.clip=name;s.frame=frame;s.end=model.frames(name);
@@ -293,7 +293,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
           const d=s.p.clone().sub(center()).normalize();
           crescent(center(),d,ice,i===6?17:9,i===6?2.56:1.6,i*Math.PI/4);
           if(i>=2)for(const sign of [-1,1])crescent(center(),polar(d,sign*(i>=4?.38:.21)),blue,6,1.1);
-          audio.play('shieldThrow');
+          audio.play('titanBlade');
         });
       }],
       ['死亡回旋','拉开距离 · 避开双刃',ice,'Charge_Death_Whirl',(s,at)=>{
@@ -308,7 +308,7 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
       }],
       ['回旋飞刃','避开去程和回程',ice,'BReturn_Whirling_Blade',(s,at)=>{
         if(at(36)){lock(s,2.8,50);s.out=s.p.clone()}
-        if(at(64))audio.play('shieldThrow');
+        if(at(64))audio.play('titanBlade');
         if(at(106))burst(model.sword(),ice,4);
         if(at(174))audio.play('catchWeapon');
         flyingBlade(s,64,174,106);
@@ -852,12 +852,12 @@ function createTitanSkills({T,model,enemy,hero,chest,damage,blocked,move,curb,de
     nextSide*=-1;
     aim(s);
     model.sample(clip,0,0);
-    audio.play(phase===1?'shieldThrow':phase===2?'stone3':'stone'+Math.max(0,colors.indexOf(color)));
+    audio.play(phase===1?'titanBlade':phase===2?'stone3':'stone'+Math.max(0,colors.indexOf(color)));
     return s;
   }
   function change(s,at) {
     if(at(s.phase===2?120:78))blast(center(),5,0,s.color,true);
-    if(s.phase===3&&at(358))audio.play('shieldThrow');
+    if(s.phase===3&&at(358))audio.play('titanBlade');
     const cues=s.phase===2?[204,246]:[474,490,508,546,558,570];
     cues.forEach((f,i)=>{
       if(!at(f))return;

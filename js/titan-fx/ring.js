@@ -1582,7 +1582,26 @@ window.makeStreet=(T,scene)=>{
 };
 })();
 
-const skills=[window.makeRing,window.makeSeam,window.makeStreet,window.makeRefraction].map(fn=>fn(THREE,scene,skin));
+// 预览器会同时创建整套场景。实战仅装载当前招式，也让退场的烟雾退出矩阵遍历。
+const skills=[];
+let active;
+scene.userData.endCast=()=>active?.group.userData.endCast?.();
+function selectSkill(id){
+ if(active&&active===skills[id])return active;
+ if(active){
+   active.group.userData.endCast?.();
+   active.group.removeFromParent();
+ }
+ if(!skills[id]){
+   const group=new T.Group();
+   const build=[null,window.makeRing,window.makeSeam,window.makeStreet][id];
+   skills[id]={group,main:build(THREE,group,skin),lens:id===3?window.makeRefraction(THREE,group,skin):null};
+ }
+ active=skills[id];
+ scene.add(active.group);
+ active.group.updateWorldMatrix(true,false);
+ return active;
+}
 return (move,player)=>{
  const {clip,frame}=move;
 
@@ -1594,8 +1613,9 @@ return (move,player)=>{
  const s={...state(take,f),...pose(take,f),camera,field:true,linked:true,rig,skin,player:player(),showPlayer:false,life:1};
  if(move.window)s.barrier=scene.worldToLocal(move.window.clone());
  s.tint=colors[s.index].clone();s.link=s.energy;
- skills.slice(0,3).forEach(o=>o.update(s));
- skills[3].update({...s,index:s.skill===3?2:-1,energy:s.link*.66});
+ const skill=selectSkill(s.skill);
+ skill.main.update(s);
+ skill.lens?.update({...s,index:2,energy:s.link*.66});
  return s;
 };
 }

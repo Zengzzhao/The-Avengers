@@ -1,4 +1,135 @@
 // Titan Clean 02 / JonnyMANSON, CC BY 4.0. Adapted for live play. See README.md.
+// 月壳只依赖种子。让同一份脚本在 Worker 中生成数据，主线程只绑定缓冲区。
+function titanMoonShape(){
+ const {sin,cos,PI}=Math,TAU=2*PI;
+const az=[-.254,1.68,3.87,TAU-.254];
+function edge(j,r){
+ const q=j%3*7.57;
+ const teeth=.046*sin(31*r+q)+.026*sin(66*r-q)+.015*sin(139*r+q)+.007*cos(258*r+q);
+ return az[j]+.18*sin(6.63*r+q)+teeth*(1.09-.62*r);
+}
+ return {az,edge};
+}
+function buildTitanMoon(W,N,M){
+const {sin,cos,PI,pow,sqrt,abs,min,max,floor,exp,hypot}=Math,TAU=2*PI;
+const {az,edge}=titanMoonShape();
+const sat=x=>max(0,min(x,1)),E=(a,b,x)=>{const t=sat((x-a)/(b-a));return t*t*(3-2*t)};
+const sq=x=>x*x,bell=x=>exp(-x*x),lerp=(a,b,t)=>a+(b-a)*t;
+function random(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)}
+function surface(){
+ const S=W*W,rand=random(104127),field=new Float32Array(S),albedo=new Float32Array(S),raw=new Uint8Array(S*4);
+ for(let layer=0;layer<(W>=512?9:6);layer++){
+   const g=(4<<layer),n=g+2,base=new Float32Array(n*n);
+   for(let i=0;i<base.length;i++)base[i]=rand()-.5;
+   const amp=.055*pow(.55,layer),value=.48*pow(.86,layer);
+   for(let v=0;v<W;v++){
+    const yy=v*g/W,j=floor(yy),fy=yy-j,l=fy*fy*(3-2*fy);
+    for(let u=0;u<W;u++){
+     const xx=u*g/W,i=floor(xx),fx=xx-i,t=fx*fx*(3-2*fx);
+     const k=i+j*n,q=lerp(lerp(base[k],base[k+1],t),lerp(base[k+n],base[k+n+1],t),l);
+     const idx=u+W*v;field[idx]+=q*amp;albedo[idx]+=q*value;
+    }
+   }
+ }
+ function crater(x,y,r,depth){
+   const rho=hypot(x,y),theta=Math.atan2(y,x),a=cos(theta),b=sin(theta);
+   const cx=(x*.47+.5)*W,cy=(y*.47+.5)*W,R=r*.47*W;
+   const aspect=max(.46,sqrt(max(0,1-sq(rho))));
+   const l=floor(R*1.63)+2,grain=rand()*25;
+   for(let j=max(0,floor(cy-l));j<=min(W-1,cy+l);j++)for(let i=max(0,floor(cx-l));i<=min(W-1,cx+l);i++){
+    const px=(i-cx)/R,py=(j-cy)/R,dx=(px*a+py*b)/aspect,dy=-px*b+py*a;
+    const s=sqrt(dx*dx+dy*dy);if(s>1.52)continue;
+    const k=j*W+i,d=s*(1+.049*albedo[k]+.03*sin(dy*10+grain)*cos(dx*8-grain));
+    const basin=1-E(.62,.994,d),rim=bell((d-1.014)/.145),peak=r>.095?.145*bell(d*6.3):0,apron=bell((d-1.13)/.25);
+    const ray=apron*(.6+.4*cos(16*Math.atan2(dx,dy)+grain));
+    field[k]=field[k]*(1-.78*basin)+r*depth*(.066*rim-.177*basin+peak+.037*ray);
+    albedo[k]=albedo[k]*(1-.52*basin)+.27*rim+.15*ray-.24*basin+peak;
+   }
+ }
+ for(const [x,y,r] of [[-.41,.39,.204],[.36,.48,.158],[.51,-.24,.21],[-.19,-.65,.144],[-.7,-.267,.093],[.03,.815,.095],[.59,.03,.076],[.79,.43,.108],[-.206,.13,.082],[.18,-.055,.065],[-.39,.38,.054],[-.667,.541,.122],[-.32,-.33,.085]])crater(x,y,r,1);
+ for(let i=0;i<(W>=512?5900:480);i++){
+  const a=rand()*TAU,d=sqrt(rand())*1.01;
+  const r=.0024+pow(rand(),4.6)*(i<152?.064:.015);
+  crater(cos(a)*d,sin(a)*d,r,.64+rand()*.52)
+ }
+ for(let p=0;p<S;p++){
+  const k=4*p,dx=(field[min(S-1,p+1)]-field[max(0,p-1)])*W*.256,dy=(field[min(S-1,p+W)]-field[max(0,p-W)])*W*.256;
+  raw[k]=255*sat(.5-.33*dx);raw[k+1]=255*sat(.5-.33*dy);
+  raw[k+2]=255*sat(.48+albedo[p]*.63+.083*(rand()-.5));raw[k+3]=255*sat(.54+field[p]*5.4);
+ }
+ return {raw,field,height:(x,y)=>field[floor((x*.47+.5)*W)+W*floor((y*.47+.5)*W)]};
+}
+function section(j,relief){
+ const pos=[],norm=[],face=[],cells=[],uv=[],flags=[];
+ const cols=M+1;
+ const add=(x,y,z,nx,ny,nz,u,v,s,t,side)=>{
+   pos.push(x,y,z);norm.push(nx,ny,nz);uv.push(u,v);flags.push(s,t,side);return pos.length/3-1
+ };
+ function point(a,b,front){
+   const r=sin(a*PI*.5),h=cos(a*PI*.5),begin=edge(j,r),end=edge(j+1,r),phi=lerp(begin,end,b);
+   const x=cos(phi)*r,y=sin(phi)*r,L=relief.height(x,y),d=1+.87*L;
+   const z=front?h*(.797+L)+.79*L:h*(-.487-L)+L*.79;
+   const f=.15+.85*r*r*r;
+   return [x*(1+(d-1)*f),y*(1+(d-1)*f),z,.798*x,.798*y,front?h:-h*1.4,x*.47+.5,y*.47+.5,min(b,1-b)*(end-begin)*r,r,0]
+ }
+ for(let front of [true,false]){
+  const k=pos.length/3;
+  for(let i=0;i<=N;i++)for(let m=0;m<=M;m++){
+   const id=add(...point(i/N,m/M,front));
+   if(i*m){
+     let a=id-cols-1,b=id-1,c=id,d=id-cols;
+     if(front)face.push(a,b,c,a,c,d);else face.push(a,c,b,a,d,c)
+   }
+  }
+ }
+ for(const b of [0,1]){
+  const depth=W>=512?20:6;
+  for(let n=0;n<=N;n++)for(let k=0;k<=depth;k++){
+   const u=n/N,v=k/depth,p=point(u,b,true),q=point(u,b,false);
+   const ang=edge(j+b,p[9]),sign=b?1:-1,d=sin(v*PI)*(.041*sin(p[9]*20.17+v*6+j)+.018*sin(p[9]*108-v*22));
+   const idx=add(p[0]-sin(ang)*d,p[1]+cos(ang)*d,lerp(p[2],q[2],v),-sin(ang)*sign,cos(ang)*sign,0,p[9]*.847+.065,v*.81+.09,0,p[9],1+v);
+   if(k*n){let a=idx-depth-2;face.push(a,idx-1,idx,a,idx,a+1)}
+  }
+ }
+ return {position:new Float32Array(pos),normal:new Float32Array(norm),uv:new Float32Array(uv),
+   vein:new Float32Array(flags),index:new Uint16Array(face)};
+}
+const relief=surface();
+return {W,field:relief.field,raw:relief.raw,sections:[0,1,2].map(j=>section(j,relief))};
+}
+
+const titanMoonTerrain=(()=>{
+ if(typeof document==='undefined'){
+   self.onmessage=({data:compact})=>{
+     const data=compact?buildTitanMoon(512,78,65):buildTitanMoon(1024,156,130);
+     const buffers=data.sections.flatMap(part=>Object.values(part).map(a=>a.buffer));
+     self.postMessage(data,[data.field.buffer,data.raw.buffer,...buffers]);
+     self.close();
+   };
+   return;
+ }
+ const url=document.currentScript?.src;
+ let worker,ready,used=false;
+ function prepare(compact){
+   if(!url||worker||ready||used||typeof Worker==='undefined')return;
+   try{
+     worker=new Worker(url);
+     worker.onmessage=e=>{ready=e.data;worker=null};
+     worker.onerror=()=>{worker=null};
+     worker.postMessage(compact);
+   }catch{worker?.terminate();worker=null}
+ }
+ function take(){
+   used=true;
+   worker?.terminate();worker=null;
+   // 禁用 Worker 或离线直接打开时仍有完整的三段落石。
+   const data=ready||buildTitanMoon(128,28,24);
+   ready=null;
+   return data;
+ }
+ return {prepare,take};
+})();
+
 function titanMoon(THREE,scene,camera,{model:rig,skin,sample},makeStreams,shared){
 const window={...shared};
 // 60 Hz. World-space bounds and the projected ruby are the original orbit trial's values.
@@ -101,94 +232,22 @@ const {PI,sin,cos,pow,sqrt,abs,min,max,floor,exp,hypot}=Math,TAU=2*PI;
 const {zones,drops,core,smooth:E,sat}=MoonPlan;
 const sq=x=>x*x,bell=x=>exp(-x*x),lerp=(a,b,t)=>a+(b-a)*t;
 function random(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)}
+const {az,edge}=titanMoonShape();
 function surface(T){
- const W=1024,S=W*W,rand=random(104127),field=new Float32Array(S),albedo=new Float32Array(S),raw=new Uint8Array(S*4);
- for(let layer=0;layer<9;layer++){
-   const g=(4<<layer),n=g+2,base=new Float32Array(n*n);
-   for(let i=0;i<base.length;i++)base[i]=rand()-.5;
-   const amp=.055*pow(.55,layer),value=.48*pow(.86,layer);
-   for(let v=0;v<W;v++){
-    const yy=v*g/W,j=floor(yy),fy=yy-j,l=fy*fy*(3-2*fy);
-    for(let u=0;u<W;u++){
-     const xx=u*g/W,i=floor(xx),fx=xx-i,t=fx*fx*(3-2*fx);
-     const k=i+j*n,q=lerp(lerp(base[k],base[k+1],t),lerp(base[k+n],base[k+n+1],t),l);
-     const idx=u+W*v;field[idx]+=q*amp;albedo[idx]+=q*value;
-    }
-   }
- }
- function crater(x,y,r,depth){
-   const rho=hypot(x,y),theta=Math.atan2(y,x),a=cos(theta),b=sin(theta);
-   const cx=(x*.47+.5)*W,cy=(y*.47+.5)*W,R=r*.47*W;
-   const aspect=max(.46,sqrt(max(0,1-sq(rho))));
-   const l=floor(R*1.63)+2,grain=rand()*25;
-   for(let j=max(0,floor(cy-l));j<=min(W-1,cy+l);j++)for(let i=max(0,floor(cx-l));i<=min(W-1,cx+l);i++){
-    const px=(i-cx)/R,py=(j-cy)/R,dx=(px*a+py*b)/aspect,dy=-px*b+py*a;
-    const s=sqrt(dx*dx+dy*dy);if(s>1.52)continue;
-    const k=j*W+i,d=s*(1+.049*albedo[k]+.03*sin(dy*10+grain)*cos(dx*8-grain));
-    const basin=1-E(.62,.994,d),rim=bell((d-1.014)/.145),peak=r>.095?.145*bell(d*6.3):0,apron=bell((d-1.13)/.25);
-    const ray=apron*(.6+.4*cos(16*Math.atan2(dx,dy)+grain));
-    field[k]=field[k]*(1-.78*basin)+r*depth*(.066*rim-.177*basin+peak+.037*ray);
-    albedo[k]=albedo[k]*(1-.52*basin)+.27*rim+.15*ray-.24*basin+peak;
-   }
- }
- for(const [x,y,r] of [[-.41,.39,.204],[.36,.48,.158],[.51,-.24,.21],[-.19,-.65,.144],[-.7,-.267,.093],[.03,.815,.095],[.59,.03,.076],[.79,.43,.108],[-.206,.13,.082],[.18,-.055,.065],[-.39,.38,.054],[-.667,.541,.122],[-.32,-.33,.085]])crater(x,y,r,1);
- for(let i=0;i<5900;i++){
-  const a=rand()*TAU,d=sqrt(rand())*1.01;
-  const r=.0024+pow(rand(),4.6)*(i<152?.064:.015);
-  crater(cos(a)*d,sin(a)*d,r,.64+rand()*.52)
- }
- for(let p=0;p<S;p++){
-  const k=4*p,dx=(field[min(S-1,p+1)]-field[max(0,p-1)])*W*.256,dy=(field[min(S-1,p+W)]-field[max(0,p-W)])*W*.256;
-  raw[k]=255*sat(.5-.33*dx);raw[k+1]=255*sat(.5-.33*dy);
-  raw[k+2]=255*sat(.48+albedo[p]*.63+.083*(rand()-.5));raw[k+3]=255*sat(.54+field[p]*5.4);
- }
+ const {W,field,raw,sections}=titanMoonTerrain.take();
  const tex=new T.DataTexture(raw,W,W,T.RGBAFormat);
  tex.needsUpdate=true;tex.generateMipmaps=true;tex.minFilter=T.LinearMipMapLinearFilter;tex.magFilter=T.LinearFilter;tex.anisotropy=4;
- return {tex,height:(x,y)=>field[floor((x*.47+.5)*W)+W*floor((y*.47+.5)*W)]};
-}
-const az=[-.254,1.68,3.87,TAU-.254];
-function edge(j,r){
- const q=j%3*7.57;
- const teeth=.046*sin(31*r+q)+.026*sin(66*r-q)+.015*sin(139*r+q)+.007*cos(258*r+q);
- return az[j]+.18*sin(6.63*r+q)+teeth*(1.09-.62*r);
+ return {tex,sections,height:(x,y)=>field[floor((x*.47+.5)*W)+W*floor((y*.47+.5)*W)]};
 }
 function section(T,j,relief){
- const pos=[],norm=[],face=[],cells=[],uv=[],flags=[];
- const N=156,M=130,cols=M+1;
- const add=(x,y,z,nx,ny,nz,u,v,s,t,side)=>{
-   pos.push(x,y,z);norm.push(nx,ny,nz);uv.push(u,v);flags.push(s,t,side);return pos.length/3-1
- };
- function point(a,b,front){
-   const r=sin(a*PI*.5),h=cos(a*PI*.5),begin=edge(j,r),end=edge(j+1,r),phi=lerp(begin,end,b);
-   const x=cos(phi)*r,y=sin(phi)*r,L=relief.height(x,y),d=1+.87*L;
-   const z=front?h*(.797+L)+.79*L:h*(-.487-L)+L*.79;
-   const f=.15+.85*r*r*r;
-   return [x*(1+(d-1)*f),y*(1+(d-1)*f),z,.798*x,.798*y,front?h:-h*1.4,x*.47+.5,y*.47+.5,min(b,1-b)*(end-begin)*r,r,0]
- }
- for(let front of [true,false]){
-  const k=pos.length/3;
-  for(let i=0;i<=N;i++)for(let m=0;m<=M;m++){
-   const id=add(...point(i/N,m/M,front));
-   if(i*m){
-     let a=id-cols-1,b=id-1,c=id,d=id-cols;
-     if(front)face.push(a,b,c,a,c,d);else face.push(a,c,b,a,d,c)
-   }
-  }
- }
- for(const b of [0,1]){
-  const depth=20;
-  for(let n=0;n<=N;n++)for(let k=0;k<=depth;k++){
-   const u=n/N,v=k/depth,p=point(u,b,true),q=point(u,b,false);
-   const ang=edge(j+b,p[9]),sign=b?1:-1,d=sin(v*PI)*(.041*sin(p[9]*20.17+v*6+j)+.018*sin(p[9]*108-v*22));
-   const idx=add(p[0]-sin(ang)*d,p[1]+cos(ang)*d,lerp(p[2],q[2],v),-sin(ang)*sign,cos(ang)*sign,0,p[9]*.847+.065,v*.81+.09,0,p[9],1+v);
-   if(k*n){let a=idx-depth-2;face.push(a,idx-1,idx,a,idx,a+1)}
-  }
- }
+ const {index,...attributes}=relief.sections[j];
  const geo=new T.BufferGeometry();
- for(const [name,data,k] of [['position',pos,3],['normal',norm,3],['uv',uv,2],['vein',flags,3]])geo.setAttribute(name,new T.Float32BufferAttribute(data,k));
- geo.setIndex(face);geo.computeBoundingBox();const center=geo.boundingBox.getCenter(new T.Vector3());
+ for(const [name,data] of Object.entries(attributes))geo.setAttribute(name,new T.BufferAttribute(data,name==='uv'?2:3));
+ geo.setIndex(new T.BufferAttribute(index,1));
+ geo.computeBoundingBox();
+ const center=geo.boundingBox.getCenter(new T.Vector3());
  geo.translate(-center.x,-center.y,-center.z);
- return {geo,center}
+ return {geo,center};
 }
 const terrainVert=`
  uniform mat4 localMesh;attribute vec3 vein;
@@ -1003,7 +1062,8 @@ root.makeAftermath=(T,scene)=>{
 })(window);
 
 const handCache=takes.slice(0,2).map(t=>Array.from({length:159},(_,i)=>{
- sample(t.clip,450+3*i);return pose(t,450+3*i).hand;
+ sample(t.clip,450+3*i);
+ return read(gemIds[0]).lerp(read(gemIds[1]),.5).lerp(read(gemIds[3]),.29);
 }));
 const skills=[window.makeMoon,window.makeLanding,window.makeAftermath].map(fn=>fn(THREE,scene,skin));
 return (move,player)=>{

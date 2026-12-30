@@ -413,6 +413,14 @@
       background:linear-gradient(90deg,transparent,#130b21dc 33%,#130b21dc 67%,transparent);
       color:#ffe4ac; text-shadow:0 0 20px #d28aff; letter-spacing:.13em;
     }
+    #hud.arrival #finaleMsg::after {
+      content:""; display:block; width:6em; margin:.58em auto 0; height:2px;
+      background:linear-gradient(90deg,transparent,#c79bff,#ffe4ac,#c79bff,transparent);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #hud.arrival #finaleMsg::after { animation: titanPulse 1.1s ease-in-out infinite alternate }
+      @keyframes titanPulse { from { transform:scaleX(.36); opacity:.48 } to { transform:scaleX(1.22); opacity:1 } }
+    }
     #finale {
       position:absolute; top:calc(var(--pad) + 1.9em); left:50%; transform:translateX(-50%);
       width:min(42vw,590px); text-align:center; padding:.58em 1.45em .7em;
@@ -758,6 +766,7 @@
   <script src="./js/armor.js"></script>
   <script src="./js/helmet-voice.js"></script>
   <script src="./js/flight-assist.js"></script>
+  <script src="./js/combat-fx.js"></script>
   <script src="./js/iron-combat.js"></script>
   <script src="./js/missile-lock.js"></script>
   <script src="./js/iron-view.js"></script>
@@ -765,7 +774,7 @@
   <script src="./js/nano-weapons.js"></script>
   <script src="./js/iron-motion.js"></script>
   <script src="./js/spiderman.js?v=8"></script>
-  <script src="./js/atmosphere.js?v=4"></script>
+  <script src="./js/atmosphere.js?v=5"></script>
   <script src="./js/helmet-hud.js"></script>
   <script src="./js/tracking.js"></script>
   <script src="./js/sedan.js?v=3"></script>
@@ -930,6 +939,9 @@
       return map;
     }
 
+    // 在首屏异步请求模型时预热动作表。较慢的设备不会在战斗中首次解析它。
+    if(window.requestIdleCallback)requestIdleCallback(prepareDualTimeline,{timeout:1500});
+    else setTimeout(prepareDualTimeline,0);
     const environment=new T.RGBELoader().loadAsync('./assets/rooftop.hdr').then(map=>{
       map.mapping=T.EquirectangularReflectionMapping;
       return map;
@@ -2610,9 +2622,14 @@
       [2200000,1480000,940000,590000],
       [6900000,2190000,1280000,690000]
     ];
+    // 泰坦场的主要开销在透明特效叠绘和全屏合成。前景角色比世界层晚降分辨率。
+    const arenaOutput=[3900000,2450000,1530000,920000];
+    const arenaWorld=[2400000,1350000,820000,470000];
+    const arenaTier=()=>max(loadTier,3-levelSetting,constrained?2:0);
     let worldRatio=1;
     function sizeOutput(){
-      const budget=min(constrained?2600000:high?6900000:3200000,[6900000,4200000,2450000,1450000][loadTier]);
+      const budget=arenaActive?arenaOutput[arenaTier()]:
+        min(constrained?2600000:high?6900000:3200000,[6900000,4200000,2450000,1450000][loadTier]);
       const ratio=min(devicePixelRatio||1,2,sqrt(budget/(innerWidth*innerHeight)));
       const w=Math.floor(innerWidth*ratio),h=Math.floor(innerHeight*ratio);
       if(canvas.width!==w || canvas.height!==h || renderer.getPixelRatio()!==ratio)
@@ -2621,25 +2638,49 @@
     function sizeWorld(){
       sizeOutput();
       resizeSpeedLines();
-      const pixels=worldBudgets[levelSetting][loadTier];
+      const pixels=arenaActive?arenaWorld[arenaTier()]:worldBudgets[levelSetting][loadTier];
       worldRatio=min(renderer.getPixelRatio(),high?2:.9,sqrt(pixels/(innerWidth*innerHeight)));
       atmosphere.resize(innerWidth,innerHeight,worldRatio);
       detailCell='';
-      structure.cfg.loadTier=high?loadTier:max(1,loadTier);
+      structure.cfg.loadTier=arenaActive?arenaTier():high?loadTier:max(1,loadTier);
     }
-    // 过载时先降世界细节，再限制全屏合成开销。稳定后逐级恢复。
+    let missed=0, recoveryWindows=8, firstSample=true;
+    function resetLoad(){
+      sampleTime=frameCount=slow=fastWindows=missed=0;
+      recoveryWindows=8;
+      firstSample=true;
+    }
+    function setArenaBudget(enabled){
+      arenaActive=enabled;
+      audio.arena(enabled);
+      resetLoad();
+      renderer.shadowMap.enabled=high;
+      renderer.shadowMap.needsUpdate=renderer.shadowMap.enabled;
+      sizeWorld();
+    }
+    // 平均帧时可能掩盖每隔几帧一次的卡顿。短窗口统计慢帧，连续稳定后再恢复。
     function sampleLoad(ms){
       if(ms<=0||document.hidden||finale.entering)return;
+      // 首帧还包含资源上传与浏览器切换焦点的时间。
+      if(arenaActive&&firstSample&&ms>120)ms=33;
+      firstSample=false;
       ms=min(ms,250);
       sampleTime+=ms;
       frameCount++;
-      if(sampleTime<900)return;
+      if(ms>23)missed++;
+      if(sampleTime<(arenaActive?540:900))return;
       const avg=sampleTime/frameCount;
-      sampleTime=frameCount=0;
-      slow=avg>20?slow+1:0;
-      fastWindows=avg<17.4?fastWindows+1:0;
-      if((slow>=2||avg>32)&&loadTier<3)loadTier++;
-      else if(fastWindows>=8&&loadTier>0)loadTier--;
+      const hitching=arenaActive&&missed>=3&&missed*10>=frameCount;
+      const stable=avg<17.4&&(!arenaActive||missed===0);
+      sampleTime=frameCount=missed=0;
+      slow=avg>20||hitching?slow+1:0;
+      fastWindows=stable?fastWindows+1:0;
+      const tier=arenaActive?arenaTier():loadTier;
+      const floor=arenaActive?max(3-levelSetting,constrained?2:0):0;
+      if((slow>=2||avg>(arenaActive?26:32))&&tier<3){
+        loadTier=tier+1;
+        if(arenaActive)recoveryWindows=min(64,recoveryWindows*2);
+      }else if(fastWindows>=recoveryWindows&&tier>floor)loadTier=tier-1;
       else return;
       slow=fastWindows=0;
       sizeWorld();
@@ -2685,9 +2726,9 @@
       const slider=stats.panel.querySelector('label:last-of-type input');
       slider.value=levelSetting;slider.nextElementSibling.value=levelSetting;
       loadTier=constrained?1:0;
-      sampleTime=frameCount=slow=fastWindows=0;
+      resetLoad();
       renderer.shadowMap.enabled=high;
-      renderer.shadowMap.needsUpdate=high;
+      renderer.shadowMap.needsUpdate=renderer.shadowMap.enabled;
       $('qualityName').textContent=['','低画质','中画质','高画质'][levelSetting];
       $('quality').setAttribute('aria-pressed',String(high));
       resize();
@@ -2732,11 +2773,15 @@
     const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
     let lastRenderNow = performance.now(), shadowTick = 0;
     function render() {
+      // 此时 HUD 已全屏遮住画布，继续绘制废墟会和模型上传争抢 GPU。
+      if(finale.covered)return;
       const now = performance.now();
       const rDt = clamp((now - lastRenderNow) / 1000, 0, .05);
       lastRenderNow = now;
-      const titanFX=finale.paint();
-      if(!arenaActive)waterfront.update(time);
+      const tier=arenaActive?arenaTier():loadTier;
+      const titanFX=finale.paint(tier);
+      if(arenaActive)arena.animate(rDt,tier,titanFX);
+      else waterfront.update(time);
       atmosphere?.update(rDt, time || now * 0.001, high, menu);
       backdrop.material.color.copy(scene.fog.color).lerp(hemi.color,.4).multiplyScalar(.35+sun.intensity*.27);
       updateLight();
@@ -2748,16 +2793,16 @@
           pitch,blend:ironView.blend,speed:ironView.speed*3.6,altitude:hero.position.y,
           power:armorPower(),charge:max(strikes.hands[0].charge,strikes.hands[1].charge),
           damage:damageFlash,locked:!!lock,auto:assist.active
-        } : null,salvo,loadTier);
+        } : null,salvo,tier);
       }
       const reflected=!arenaActive && reflectStreet(high && !menu && !finale.entering && loadTier<2, atmosphere.isRain() ? 1 : 0,collapsing||loadTier>0);
       // Avoid paying for both extra views in the same frame.
-      if(high && (menu || (--shadowTick<=0 && !reflected))){
+      if(renderer.shadowMap.enabled && (menu || (--shadowTick<=0 && !reflected))){
         renderer.shadowMap.needsUpdate=true;
-        shadowTick=(collapsing?3:2)+loadTier*2;
+        shadowTick=(collapsing?3:2)+tier*2;
       }
-      const detail=levelSetting===3 && loadTier===0 && renderer.getPixelRatio()<=worldRatio*1.5;
-      atmosphere.renderFrame(high&&loadTier<2,structure.fx.heat,!reducedMotion.matches&&!menu,detail,titanFX);
+      const detail=!arenaActive && levelSetting===3 && loadTier===0 && renderer.getPixelRatio()<=worldRatio*1.5;
+      atmosphere.renderFrame(high&&tier<2,structure.fx.heat,!reducedMotion.matches&&!menu,detail,titanFX,tier);
       stats();
       redraw = false;
     }
@@ -2859,7 +2904,7 @@
       motion.reset();wreckage.reset();crowd.reset();traffic.reset();damage.reset();redraw=true
     },false,level=>{levelSetting=level;quality()})
     bootStage = '初始化战斗场景';
-    if(new URLSearchParams(location.search).has('debug'))window.city={scene,props,waterfront,traffic,nano,motion,crowd,body,arms,legs,ironView,shots,vehicles,hydrants,enemies,structure,damage,hero,camera,renderer,buildings,beam,handCannon,blocked,floorBelow,budget:()=>({loadTier,worldRatio})}
+    if(new URLSearchParams(location.search).has('debug'))window.city={scene,props,waterfront,traffic,nano,motion,crowd,body,arms,legs,ironView,shots,vehicles,hydrants,enemies,structure,damage,hero,camera,renderer,buildings,beam,handCannon,blocked,floorBelow,budget:()=>({loadTier,worldRatio,arenaTier:arenaActive?arenaTier():null})}
     const spawns=[
       [-4,-30],[.5,-26],[3.55,-18],[4,-43],[-4,-51],[17,4],[22,-5],[-15,-4],[-28,2],
       [0,23],[5,34],[-3,42],[40,-5],[46,-23],[-49,-22],[-28,-47],[30,-49],[48,29],[0,-59],[-3,-70]
@@ -3087,8 +3132,17 @@
       a.color=color;
       a.gravity=gravity;
     }
+    const combatFX=createCombatFX(T,scene);
+    // 以距离衰减的短促镜头回弹。只调镜头视角，不给准星和射线加随机偏转。
+    let concussion=0;
+    function pressure(p,power){
+      if(reducedMotion.matches)return;
+      const distance=camera.position.distanceTo(p);
+      concussion=max(concussion,min(2.4,power*1.9/(1+distance*.1)));
+    }
     const sparkAxis=vec();
     function updateEffects(dt) {
+      combatFX.update(dt,arenaActive?arenaTier():loadTier);
       let count=0;
       for (const a of particles) {
         if (a.life<=0) continue;
@@ -3156,14 +3210,10 @@
         }
         beamGroup.position.copy(emitter());
         const t=max(0,beamTime/.35), w=sqrt(t)*(1+.1*sin(64*time));
-        const radius=w*lerp(1,.58,ironView.blend);
+        const radius=w*lerp(1,.28,ironView.blend);
         beamGlow.scale.setScalar(lerp(4.3,1.2,ironView.blend));
         beamGroup.scale.set(radius,radius,beamLength/80);
-        pulseRings.forEach((o,i)=>{
-          const progress=(1-t+i*.19)%1;
-          o.position.z=progress*42;
-          o.scale.setScalar(.34+progress*1.1);
-        });
+        reactor.age.value=.35-beamTime;
       }
     }
 
@@ -3189,12 +3239,35 @@
         spark(p,v,.24+Math.random()*.42,.04+Math.random()*.065,i%2?0xff812e:0xffdf83,15);
       }
     }
-    function hit(e,amount,impulse,fromAlly=false,webDur=0,contact=null) {
+    function panAt(p){
+      const x=p.x-camera.position.x,z=p.z-camera.position.z;
+      return clamp((x*cos(yaw)-z*sin(yaw))/max(1,Math.hypot(x,z)),-1,1);
+    }
+    function hit(e,amount,impulse,fromAlly=false,webDur=0,contact=null,weapon=null) {
       if(e.hp<=0)return;
+      const point=contact||targetOf(e);
+      const rocket=weapon==='missile';
+      const color=rocket?0xff872a:isSpidey()?0xecfcff:0x56dbff;
       if(e.final) {
         amount=finale.receive(amount,fromAlly,contact);
-        if(!amount)return;
-      }
+        if(!amount){
+          // 本段护甲已经耗尽时仍应看见炮弹消散，不触发有效伤害的命中标记。
+          if(rocket)combatFX.burst(point,color,1.2,impulse,false,true);
+          else if(!fromAlly&&!isSpidey()){
+            const deflected=point.clone().addScaledVector(impulse.clone().normalize(),-.85);
+            combatFX.burst(deflected,0xf3ae52,.48,impulse);
+          }
+          return;
+        }
+        if(!fromAlly){
+          const scale=amount>=80?1.48:amount>=40?1:.67;
+          const contactFX=point.clone().addScaledVector(impulse.clone().normalize(),-.73);
+          combatFX.burst(contactFX,color,scale,impulse,amount>=80,rocket);
+          finale.contact(contactFX,color,scale);
+          arena.strike(point,scale);
+          if(amount>=80)pressure(point,scale);
+        }
+      }else if(!fromAlly&&!isSpidey())combatFX.burst(point,color,amount>=80?1.36:.62,impulse,false,rocket);
       e.hp=Math.max(0,e.hp-amount);
       if (webDur>0) {
         e.webbed=max(e.webbed||0,webDur);
@@ -3205,8 +3278,8 @@
         if (isSpidey()) { combo++; comboTimer=4.5; }
       }
       if(e.hp>0) {
-        impact(targetOf(e),false,webDur>0 && isSpidey());
-        audio.play(webDur>0 && isSpidey()?'thwip':'hit',e.g.position.distanceTo(hero.position));
+        if(fromAlly||isSpidey())impact(point,false,webDur>0 && isSpidey());
+        audio.play(webDur>0 && isSpidey()?'thwip':e.final?'armorHit':'hit',e.g.position.distanceTo(hero.position),panAt(point));
         return;
       }
       kills++;
@@ -3225,14 +3298,8 @@
     const beamGroup=group(scene);
     beamGroup.visible=false;
     let beamTime=0;
-    const beamHalo=new T.MeshBasicMaterial({
-      color:0x35bfff,transparent:true,opacity:.27,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false
-    });
-    for (const [r,m] of [[.14,white],[.28,beamHalo],[.44,beamHalo]]) {
-      toFront(cylinder(beamGroup,m,0,0,40,r,80));
-    }
-    const ring=new T.TorusGeometry(1,.024,6,32);
-    const pulseRings=Array.from({length:4},()=>mesh(beamGroup,ring,cyan));
+    const reactor=createArcBeam(T,80,.92);
+    beamGroup.add(reactor.mesh);
     const beamGlow=glow(beamGroup,0x49dfff,0,0,.4,4.3,4.3,1);
 
     let beamLength=80;
@@ -3246,9 +3313,12 @@
       beamGroup.quaternion.setFromUnitVectors(forward,d);
       beamGroup.visible=true;
       beamTime=.35;
+      reactor.age.value=0;
+      beamGroup.scale.setScalar(1);
       flash(p,0x65eaff,lerp(7,1.25,ironView.blend),.28,lerp(2.8,.6,ironView.blend));
       const surface=damage.trace(p,d,80);
       beamLength=surface?.distance??80;
+      beamGroup.scale.z=beamLength/80;
       for(const e of enemies) {
         if(e.hp<=0) continue;
         for(const target of targets(e)) {
@@ -3259,7 +3329,7 @@
           }
         }
       }
-      if(surface) damage.strike(surface,'beam');
+      if(surface){damage.strike(surface,'beam');combatFX.burst(surface.p,0x54dfff,1.5,d,arenaActive)}
     }
 
     const rocketTip=new T.ConeGeometry(.1,.32,10);
@@ -3300,7 +3370,7 @@
       scene.add(o);
       const trail=(kind==='missile'||kind==='webHoming')?Array.from({length:trailLength},()=>p.clone()):null;
       const pulse=kind==='hand' ? o.getObjectByName('RepulsorPulse') : null;
-      shots.push({o,v,kind,target,trail,pulse,life:5,age:0,dmg,side});
+      shots.push({o,v,kind,target,trail,pulse,pulseClock:pulse?.children[0].material.uniforms.age,life:5,age:0,dmg,side});
     }
     function releaseShot(i) {
       const {o,kind}=shots[i];
@@ -3400,7 +3470,7 @@
         spawnWebLine(p, p.clone().addScaledVector(d.clone().normalize(), 12), .11, overdriveTime > 0, .82);
         return;
       }
-      audio.play('shot');
+      audio.play('shot',0,side?.24:-.24);
       handCd=.18;
       const p=ironView.muzzle(side,vec());
       // 贴墙时从障碍前方发射，避免伸出的手掌越过薄墙。
@@ -3409,8 +3479,8 @@
       if (wall) p.copy(base).addScaledVector(reach.normalize(),max(0,wall.distance-.04));
       const size=lerp(1.24,.32,ironView.blend);
       const socket=wall?undefined:side;
-      flash(p,0xffc157,size,.08,size,socket);
-      flash(p,0xffe297,lerp(2.2,.65,ironView.blend),.08,.047,socket);
+      flash(p,0x75eaff,size,.08,size,socket);
+      flash(p,0xe4fdff,lerp(2.2,.65,ironView.blend),.08,.047,socket);
       shoot('hand',p,aim(p).multiplyScalar(95),null,25,socket);
     }
     function triggerWebWave(center, radius=18, dmg=55, webDur=3.5) {
@@ -3821,29 +3891,32 @@
     const trailGeo=new T.BufferGeometry();
     const trailPosition=new T.BufferAttribute(new Float32Array(trailCount*trailVertices*3),3);
     trailPosition.setUsage(T.DynamicDrawUsage);
-    const trailColors=[],trailIndices=[],trailUV=[];
+    const trailIndices=[],trailUV=[];
     for (let i=0;i<trailCount;i++) for (let j=0;j<trailLength;j++) {
-      const k=1-j/(trailLength-1);
-      for (let v=0;v<2;v++) trailColors.push(1,.15+k*.49,.03+k*.17,k*k*.93);
-      trailUV.push(0,.5,1,.5);
+      const u=j/(trailLength-1);
+      trailUV.push(0,u,1,u);
       const a=i*trailVertices+j*2;
       if (j>0) trailIndices.push(a-2,a-1,a, a-1,a+1,a);
     }
     trailGeo.setAttribute('position',trailPosition);
-    trailGeo.setAttribute('color',new T.Float32BufferAttribute(trailColors,4));
     trailGeo.setAttribute('uv',new T.Float32BufferAttribute(trailUV,2));
-    const trailMap=texture(64,4,ctx=>{
-      const gradient=ctx.createLinearGradient(0,0,64,0);
-      for (const [u,a] of [[0,0],[.22,.29],[.44,.97],[.56,.97],[.78,.29],[1,0]]) {
-        gradient.addColorStop(u,'rgba(255,255,255,'+a+')');
-      }
-      ctx.fillStyle=gradient;
-      ctx.fillRect(0,0,64,4);
-    });
     trailGeo.setIndex(trailIndices);
     trailGeo.setDrawRange(0,0);
-    const trails=mesh(scene,trailGeo,new T.MeshBasicMaterial({
-      map:trailMap,side:T.DoubleSide,transparent:true,vertexColors:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false
+    const trailClock={value:0};
+    const trails=mesh(scene,trailGeo,new T.ShaderMaterial({
+      uniforms:{clock:trailClock},side:T.DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false,
+      blending:T.AdditiveBlending,
+      vertexShader:`varying vec2 st;
+        void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 st;uniform float clock;
+        void main(){
+          float s=st.y,t=clock*35.,x=st.x*2.-1.;
+          float r=abs(x+.14*s*sin(27.*s-t)+.08*s*sin(63.*s-t*1.3));
+          float diamond=.52+.48*sin(53.*s-t);
+          vec3 core=vec3(3.,2.1,1.1)*exp(-42.*r*r/(.6+diamond));
+          vec3 gas=vec3(1.9,.44,.067)*exp(-r*r*6.)*(.63+.37*diamond);
+          gl_FragColor=vec4((gas+core*(1.-s))*(1.-s)*(1.-s),1.);
+        }`
     }));
     trails.frustumCulled=false;
     const ribbonAxis=vec(),ribbonView=vec();
@@ -3854,7 +3927,7 @@
       path.unshift(tip);
       for (let j=0;j<trailLength;j++) {
         const p=path[j];
-        const width=.115*(1-j/trailLength);
+        const width=shot.kind==='missile'?.18*(1+j*.08)*(1-j/trailLength):.115*(1-j/trailLength);
         ribbonView.subVectors(camera.position,p);
         ribbonAxis.subVectors(path[max(0,j-1)],path[min(j+1,trailLength-1)])
           .cross(ribbonView).normalize().multiplyScalar(width);
@@ -3887,7 +3960,12 @@
     }
     function hurtPlayer(amount,incoming) {
       if(hp<=0 || finale.won || dodgeInvuln>0 || switchInvuln>0)return 0;
+      const force=amount;
       if(!isSpidey())amount=nano.deflect(incoming,amount);
+      if(force!==amount){
+        const point=nano.models.shield.getWorldPosition(vec());
+        combatFX.burst(point,0x70deff,.65,incoming);
+      }
       if(!amount)return 0;
       interruptRepair();
       const dmg = isSpidey() && overdriveTime>0 ? Math.max(1, Math.round(amount * .5)) : amount;
@@ -3897,7 +3975,12 @@
       const side=incoming.x*cos(yaw)-incoming.z*sin(yaw);
       $('damage').style.setProperty('--impact',side>.2?'0% 50%':side<-.2?'100% 50%':'50% 0%');
       if(!isSpidey() && ironView.first && hp>0) assist.damageAlert(hp,side);
-      audio.play('hurt');
+      if(arenaActive){
+        const point=chest().addScaledVector(incoming,-.58);
+        combatFX.burst(point,0xff9c4b,ironView.first?.26:.72,incoming);
+        arena.strike(point,lost>=15?1.6:.8);
+        audio.play('titanHit',0,clamp(-side,-1,1));
+      }else audio.play('hurt');
       return lost;
     }
     // 击杀可能发生在逆序遍历弹池期间，延迟到各自更新时再回收敌弹。
@@ -3908,6 +3991,7 @@
     const pulseAxis=vec(), pulseOrigin=vec(), inverseBolt=new T.Quaternion();
     function alignPulse(s) {
       const pulse=s.pulse;
+      s.pulseClock.value=time;
       pulse.visible=s.age<.166 && !isSpidey();
       if(!pulse.visible) return;
       if(s.side!==undefined) {
@@ -3965,18 +4049,24 @@
           }
           if(victim) {
             const isWebShot = s.kind==='web' || s.kind==='webHoming';
+            if(s.kind==='missile')audio.play('detonate',p.distanceTo(player),panAt(p));
             const dmg = s.dmg ?? (s.kind==='missile'?80:25);
             if(s.kind==='hand') {
               const contact=path.at(first,vec());
               flash(contact,0xffbc45,3,.115,.25);
               for(let j=0;j<10;j++) spark(contact,vec(random()-.5,random()-.3,random()-.5).multiplyScalar(15),.18,.019,0xffcc73,7);
             }
-            hit(victim,dmg,s.v,false,isWebShot ? (s.kind==='webHoming'?3.2:2.2) : 0,path.at(first,vec()));
+            hit(victim,dmg,s.v,false,isWebShot ? (s.kind==='webHoming'?3.2:2.2) : 0,path.at(first,vec()),s.kind);
             s.life=0;
           }
         }
         if (s.life>0 && surface) {
           damage.strike(surface,s.kind);
+          if(s.kind==='missile'||s.kind==='hand'){
+            const rocket=s.kind==='missile';
+            combatFX.burst(surface.p,rocket?0xff7925:0x84eaff,rocket?1.72:.6,s.v,arenaActive,rocket);
+            if(rocket)audio.play('detonate',p.distanceTo(player),panAt(p));
+          }
           if (s.kind==='web' || s.kind==='webHoming') placeWebSplat(surface.p, surface.normal, 1.45, 4.8);
           s.life=0;
         }
@@ -3997,7 +4087,8 @@
         spidey.setSense(false, camera, time);
       }
       trailGeo.setDrawRange(0,ribbonCount*(trailLength-1)*6);
-      if (ribbonCount) trailPosition.needsUpdate=true;
+      trails.visible=ribbonCount>0;
+      if (ribbonCount){trailClock.value=time;trailPosition.needsUpdate=true}
     }
 
 
@@ -4083,7 +4174,7 @@
       }
     }
     const arena=createTitanArena({
-      T,scene,camera,hero,atmosphere,audio,glowMap,paving,buildings,reducedMotion,
+      T,scene,camera,hero,atmosphere,audio,glowMap,paving,cloudNoise:cloudNoiseTex,buildings,reducedMotion,
       prepare(){
         // 击杀时弹池可能正在遍历，等到过场的首个模拟步统一回收。
         controls.clear();
@@ -4106,16 +4197,15 @@
         camera.fov=55;camera.updateProjectionMatrix();
       },
       clearCity(){
-        arenaActive=true;
+        setArenaBudget(true);
         scene.remove(sceneRoot,streetLife);
         damage.reset(false);
         structureDt=0;
-        renderer.shadowMap.needsUpdate=high;
         atmosphere.setPreset('titan',true);
         syncSceneButtons('titan');
       },
       restoreCity(id){
-        arenaActive=false;
+        setArenaBudget(false);
         scene.add(sceneRoot,streetLife);
         $('hud').classList.remove('cinematic');
         syncSceneButtons(id);
@@ -4141,7 +4231,14 @@
     const finale=createFinale({
       T,scene,camera,reflection,enemies,chest,hero,damage,curb,blocked,move,shoot,hurtPlayer,arena,
       captain,shots,restore:restoreArmor,
-      clearHostiles,flash,impact,audio,direction,$
+      clearHostiles,flash,impact,audio,direction,$,
+      shock(p,r,color){
+        const power=clamp(r*.26,.85,2.35);
+        combatFX.burst(p,color,power,null,true);
+        arena.strike(p,power);
+        pressure(p,power);
+        audio.play('rupture',hero.position.distanceTo(p),panAt(p));
+      }
     });
     if(new URLSearchParams(location.search).has('debug'))
       Object.assign(window.city,{finale,hit,resetMission});
@@ -4714,8 +4811,10 @@
           yaw:yaw+motion.yaw,pitch:pitch+motion.pitch,time,flying:fly,damage:damageFlash,crouch:motion.crouch,roll:motion.roll,nitro:motion.nitro,
           hands:strikes.hands});
       curCamFov = damp(curCamFov, targetFov, 9.5, dt);
-      if (abs(camera.fov - curCamFov) > .05) {
-        camera.fov = curCamFov;
+      const lens=curCamFov+concussion*(ironView.first?.36:1);
+      concussion*=exp(-18*dt);
+      if (abs(camera.fov - lens) > .05) {
+        camera.fov = lens;
         camera.updateProjectionMatrix();
       }
       if (!isSpidey()) updateSight();
@@ -4908,6 +5007,8 @@
 
 
     function clearCombatVisuals(){
+      combatFX.reset();
+      concussion=0;
       dashTrailL.mesh.visible = dashTrailR.mesh.visible = false;
       dashTrailL.alpha = dashTrailR.alpha = 0;
       clearWebStates();

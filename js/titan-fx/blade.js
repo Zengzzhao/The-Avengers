@@ -72,7 +72,7 @@ window.rushRoute=window.rushRoutes[0];
 
 let rushRoute=window.rushRoute;
 const tip=.7125, slag=vec(), clips=window.SKILLS;
-const tracks=[];let action,cut=-1,baseT=0,track,impactFrame,impactSide,fxOn=true,showTitles=cinema;
+const tracks=new Map();let action,cut=-1,baseT=0,track,impactFrame,impactSide,fxOn=true,showTitles=cinema;
 function sample(f){
  action.time=f/60;
  mixer.update(0);
@@ -82,7 +82,7 @@ function selectClip(i){
  const route=i===0?window.rushRoute:null;
  if(i===cut&&(!route||action===actions[route.clip]))return;
  if(route&&clips[0].clip!==route.clip){
-   clips[0].clip=route.clip;tracks[0]=null;
+   clips[0].clip=route.clip;
  }
  cut=i;
  if(action)action.stop();
@@ -92,17 +92,8 @@ function selectClip(i){
  action.paused=true;action.clampWhenFinished=true;
  impactFrame=[Infinity,Infinity,Infinity,Infinity,182,160,Infinity,Infinity,Infinity][i];
  baseT=isFinite(impactFrame)?17.4-impactFrame/60:7.51;
- if(!tracks[i]){
-   // Half-frame poses preserve the high angular speed of the spinning blade.
-   track=[];
-   for(let j=0;j<=2*skill.frames;j++){
-     sample(j*.5);
-     track.push({p:grip.getWorldPosition(vec()),q:grip.getWorldQuaternion(new Q()),
-       l:hand.getWorldPosition(vec()),h:head.getWorldPosition(vec()),body:placed[4].getWorldPosition(vec()),
-       feet:[placed[0].getWorldPosition(vec()),placed[1].getWorldPosition(vec())]});
-   }
-   tracks[i]=track;
- }else track=tracks[i];
+ if(!tracks.has(skill.clip))tracks.set(skill.clip,new Array(2*skill.frames+1));
+ track=tracks.get(skill.clip);
  impactSide=1;slag.set(0,.001,0);
  if(Number.isFinite(impactFrame)){
    const at=pick(impactFrame).at;
@@ -147,10 +138,18 @@ function energy(f){
   case 8:return .096+.583*gate(f,11,71,188,231)+.255*g(f-183,19)-.052*gate(f,211,242,329,401);
  }
 }
+// 只采样这一帧的尾迹所需区间。读取已更新的骨骼矩阵，避免每个挂点回溯整条骨链。
+function atFrame(j){
+ if(track[j])return track[j];
+ sample(j*.5);
+ const read=o=>vec().setFromMatrixPosition(o.matrixWorld);
+ return track[j]={p:read(grip),q:grip.getWorldQuaternion(new Q()),l:read(hand),
+   body:read(placed[4]),feet:[read(placed[0]),read(placed[1])]};
+}
 function pose(t){
- const f=Math.max(0,Math.min(clips[cut].frames,(t-baseT)*60)),u=f*2,i=Math.min(track.length-2,Math.floor(u)),a=track[i],b=track[i+1];
+ const f=Math.max(0,Math.min(clips[cut].frames,(t-baseT)*60)),u=f*2,i=Math.min(track.length-2,Math.floor(u)),a=atFrame(i),b=atFrame(i+1);
  const q=a.q.clone().slerp(b.q,u-i),p=a.p.clone().lerp(b.p,u-i);
- return {t,f,p,q,k:burstLevel(t),E:energy(f),at:(x=0,y=0,z=0)=>vec(x,y,z).applyQuaternion(q).add(p)};
+ return {t,f,p,q,at:(x=0,y=0,z=0)=>vec(x,y,z).applyQuaternion(q).add(p)};
 }
 function updateCharge(m){
  const {f,t,E,k}=m;
@@ -163,7 +162,7 @@ function renderSkill(i,f,active=true){
  selectClip(i);fxOn=active;
  f=Math.max(0,Math.min(clips[i].frames-1,f));
  const t=baseT+f/60+1e-9;
- sample(f);const m=pose(t);m.f=f;
+ const m=pose(t);m.f=f;m.k=burstLevel(t);m.E=energy(f);
 
  const d=f-impactFrame;
  const first=fxOn&&d>=0?exp(-d*.33):0;
@@ -180,7 +179,10 @@ function renderSkill(i,f,active=true){
  lamps[4].position.copy(slag).y=.186;lamps[4].intensity=flash*.58+U.throwLight.value*.077;
  updateCharge(m);drawFX(m);
 
- return {charge:m.E,attack:Math.max(m.k,flash),air:cameraPressure(t)};
+ const air=cam.userData.fxTier<2?cameraPressure(t):null;
+ // 历史采样只改变特效骨架，返回前恢复当前姿势供 combat.js 对齐。
+ sample(f);
+ return {charge:m.E,attack:Math.max(m.k,flash),air};
 }
 'use strict';
 const flow={timeV:U.tm,level:un(0),reach:un(0),edgePhase:un(0),boost:un(0)};
@@ -314,7 +316,9 @@ function strip(cap,frag,order=10,opaqueEdge=false){
  let a=new Float32Array(cap*3),b=new Float32Array(cap*4),idx=new Uint32Array(cap*3);
  const geo=new T.BufferGeometry(),pos=new T.BufferAttribute(a,3).setUsage(T.DynamicDrawUsage),uv=new T.BufferAttribute(b,4).setUsage(T.DynamicDrawUsage);
  geo.setAttribute('position',pos);geo.setAttribute('params',uv);
- for(let i=0;i<cap-2;i+=2)idx.set([i,i+1,i+2,i+2,i+1,i+3],i*3);
+ for(let i=0,k=0;i<cap-2;i+=2,k+=6){
+   idx[k]=i;idx[k+1]=idx[k+4]=i+1;idx[k+2]=idx[k+3]=i+2;idx[k+5]=i+3;
+ }
  geo.setIndex(new T.BufferAttribute(idx,1));
  const mat=new T.ShaderMaterial({vertexShader:'attribute vec4 params;varying vec4 par;void main(){par=params;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec4 par;uniform sampler2D outline;uniform float shield;uniform vec2 res;'+frag.replace(/void\s+main\s*\(\s*\)/, 'void renderStreak()')+`
  void main(){
@@ -388,8 +392,8 @@ function flare(p,w,h,f,kind=0,direction=null){
 const n1=vec(),orr=vec(),pl=vec(),pr=vec();
 function filament(arr,width,en,taper=0,amber=0,ripple=0,fadeIn=0){
  if(en<.001||arr.length<2)return;
- const tx=arr.length-1;
- for(let i=0;i<=tx;i++){
+ const tx=arr.length-1,stride=tx>14?1+cam.userData.fxTier:1;
+ for(let i=0;;i=Math.min(tx,i+stride)){
   const v=i/tx,A=arr[i];
   n1.subVectors(arr[Math.min(tx,i+1)],arr[Math.max(0,i-1)]);
   orr.subVectors(cam.position,A).cross(n1).normalize();
@@ -399,29 +403,15 @@ function filament(arr,width,en,taper=0,amber=0,ripple=0,fadeIn=0){
   let k=en*gain*Math.min(1,width*3.9/w);
   if(fadeIn>0)k*=s(0,.09,v)*s(1,.89,v);
   wires.pair(pl.copy(A).addScaledVector(orr,w),pr.copy(A).addScaledVector(orr,-w),1,-1,v,k,amber);
+  if(i===tx)break;
  }
  wires.close();
 }
-// Stable midpoint scales are shared by neighbouring samples. Shorter scales move faster.
-function path(j,steps,amp,phase,curve,grow=1){
- const pts=[];
- for(let i=0;i<=steps;i++){
-  const u=i/steps*grow,p=curve(u),a=amp*Math.min(1,s(0,.13,u)*s(1,.87,u)+.035);
-  let dx=0,dy=0,dz=0;
-  for(let k=0;k<6;k++){
-   const x=u*(3<<k),m=Math.floor(x),z=x-m,seed=j*18.735+k*191.112+m*1.667;
-   const wobble=phase*(.8+k*.38);
-   const mixn=o=>mix(rn(seed+o)+.162*sin(wobble+seed*13+o),rn(seed+o+1.667)+.162*sin(wobble+seed*13+o+21.671),z)-.5;
-   let h=1.95*pow(.569,k);
-   dx+=h*mixn(8);dy+=h*mixn(32);dz+=h*mixn(83);
-  }
-  p.x+=a*dx*.75;p.y+=a*dy;p.z+=a*dz*.69;pts.push(p);
- }
- return pts;
-}
+const path=titanArcPath(cam);
 function fork(p,end,j,w,en,time,detail=0){
  const len=p.distanceTo(end),tm=time*18;
- if(en<.012||len<.005)return;
+ if(en<.012||len<.005||cam.userData.fxTier>=2)return;
+ if(cam.userData.fxTier)detail=0;
  const pts=path(j,detail?30:19,len*.138,tm,v=>p.clone().lerp(end,v));
  filament(pts,w,en,.99,0,j,.05);
  if(detail){
@@ -516,8 +506,10 @@ function drawFX(m){
  gravel.visible=false;
  for(const mesh of fragmentGroups){mesh.visible=false;mesh.count=0;}
  if(fxOn){
-   moteCloud(m);sparkBlade(m);coil(m);bladeEdge(m);
-   if(cut!==8){traceBlade(m);ionSparks(m)}
+   if(cam.userData.fxTier<2){moteCloud(m);sparkBlade(m)}
+   if(!cam.userData.fxTier)coil(m);
+   bladeEdge(m);
+   if(cut!==8){traceBlade(m);if(cam.userData.fxTier<2)ionSparks(m)}
    if(cut===4)groundStrike(m);
    else if(Number.isFinite(impactFrame)){blast(m);groundStrike(m);stones(m);}
    signature(m);
@@ -959,7 +951,7 @@ function barrage(m){
  for(const [i,fr] of skill.casts.entries()){
    const age=f-fr;
    if(age< -24||age>57)continue;
-   const palm=track[Math.round(f*2)].l;
+   const palm=atFrame(Math.round(f*2)).l;
    const heat=gate(age,-24,-6,-1,8),key=34+i*127;
    // Amber reflection near the steering hand. The six gem surfaces stay unlit.
    if(heat>.004){
@@ -1472,7 +1464,7 @@ const liveFX=(()=>{
    }
    const step=f-110;
    if(step>=0&&step<23){
-     const center=track[220].body.clone().add(vec(0,.171,-.069)),k=s(23,4,step);
+     const center=atFrame(220).body.clone().add(vec(0,.171,-.069)),k=s(23,4,step);
      const radius=.164+.82*(1-exp(-step*.142));
      ring(center,Z,radius,k*.94,.094,144,t);
      ring(center,Z,radius+.024,k*.61,.209,144,t,true);
@@ -1484,14 +1476,14 @@ const liveFX=(()=>{
        const key=41*i+55,side=i%2?1:-1;
        const at=110+rn(key)*((air?116:153)-110),dt=(f-at)/60;
        if(dt<0||dt>.61)continue;
-       const p=track[Math.round(at*2)].body.clone();
+       const p=atFrame(Math.round(at*2)).body.clone();
        p.x+=side*(.108+rn(key+14)*.096+dt*(.22+rn(key+31)));
        p.z-=.077+dt*(.66+rn(key+9));p.y=.022+.185*dt;
        flare(p,.101+.213*dt,.054+.172*dt,.082*s(.61,0,dt),4);
        p.y+=Math.max(0,dt*(1.15+1.22*rn(key+6)-4.91*dt));
        flare(p,.042,.002,.67*s(.42,.04,dt),1,Z);
      }
-     U.rushMark.value.set(air?0:1,track[Math.round(Math.min(154,f)*2)].body.z,s(214,152,f)*s(109,120,f));
+     U.rushMark.value.set(air?0:1,atFrame(Math.round(Math.min(154,f)*2)).body.z,s(214,152,f)*s(109,120,f));
    }
    const age=f-strike;
    if(age>=0&&age<37){
@@ -1548,7 +1540,7 @@ const liveFX=(()=>{
    const {t,f}=m;
    const takeoff=f-54;
    if(takeoff>=0&&takeoff<29){
-     const center=track[108].body.clone().setY(.014);
+     const center=atFrame(108).body.clone().setY(.014);
      const speed=1-exp(-takeoff*.102),rad=.16+.98*speed;
      ring(center,Y,rad,s(29,1,takeoff)*.96,.104,805,t);
      for(let i=0;i<20;i++){
@@ -2737,7 +2729,7 @@ function params(f){
  const height=tipHeight*(1-.765*s(197,244,f));
  const width=.68+.354*s(40,103,f)+.094*power-.36*s(197,220,f)+.336*s(220,247,f);
  const k=Math.max(0,Math.min(424,f*2));
- const body=track[Math.floor(k)].body.clone().lerp(track[Math.ceil(k)].body,fract(k));
+ const body=atFrame(Math.floor(k)).body.clone().lerp(atFrame(Math.ceil(k)).body,fract(k));
  const eye=vec(body.x*.44,.001,body.z+.008);
  const spin=-.084*(f-39)-1.69*s(122,188,f)-.49*s(192,222,f)-.805*s(212,239,f);
  let shock=waveClock(f),out=s(218,222,f)*s(258,223,f);
@@ -2771,7 +2763,11 @@ function tornado(m){
  fogU.swirl.value=-spin;fogU.liftClock.value=(f-42)/60;
  if(!m.solo)spinVolume(m,42,213,.88,10.3);
  U.cyclone.value.set(w,power,spin,flash);U.boltXZ.value.set(contact.x,contact.z);
- spiralFields(m,a);conduct(m,a);lightning(m,a);windFX(m,a);crescent.flush();
+ spiralFields(m,a);
+ if(!cam.userData.fxTier)conduct(m,a);
+ lightning(m,a);
+ if(cam.userData.fxTier<2)windFX(m,a);
+ crescent.flush();
  if(!window.oldWave)stormV4(m,a);
 }
 
@@ -2805,7 +2801,7 @@ function facing(a,angle,h,solo){
 function spiralFields(m,a){
  const {t,f,solo}=m,{w,spin,power}=a;
  if(w<.002)return;
- for(let j=0;j<26;j++){
+ for(let j=0;j<26;j+=1+cam.userData.fxTier){
    const seed=j*23.13+42,heavy=j<9;
    const u=fract(rn(seed+33)+t*(.318+.097*rn(seed+8))),drift=heavy?.228:.164;
    const h0=-drift+(.999+drift*1.18)*u;
@@ -2994,7 +2990,7 @@ function grit(m,a){
  // Burst of loose dirt under each planted foot, following the source clip.
  for(const [b,side] of [[102,1],[162,0]]){
    const dt=(f-b)/60;if(dt<0||dt>.39)continue;
-   const base=track[b*2].feet[side];
+   const base=atFrame(b*2).feet[side];
    for(let j=0;j<43;j++){
      const ang=rn(j+128)*TAU,dist=dt*(.533+1.39*rn(j+16));
      const at=vec(base.x+dist*cos(ang),.031+.223*sin(PI*dt/.4)*rn(13*j),base.z+dist*sin(ang));
@@ -3274,7 +3270,7 @@ function stormV4(m,a){
  groundLeaders(m,a);
  vortexBreak(m,a);
  freeCrescents(m,a);
- ionStorm(m,a);
+ if(cam.userData.fxTier<2)ionStorm(m,a);
 }
 
 // Strike scars stay on the floor, independently of the advancing eye.
@@ -3389,12 +3385,13 @@ function post(fragment,uniforms){
 }
 const windTex=(()=>{
  const n=64,data=new Uint8Array(n**3);
- for(let i=0;i<data.length;i++)data[i]=Math.floor(256*rn(117.6+i*.81));
+ let seed=117;
+ for(let i=0;i<data.length;i++){seed=Math.imul(seed,1664525)+1013904223|0;data[i]=seed>>>24}
  const tex=new T.Data3DTexture(data,n,n,n);
  tex.format=T.RedFormat;tex.magFilter=tex.minFilter=T.LinearFilter;
  tex.wrapS=tex.wrapT=tex.wrapR=T.RepeatWrapping;tex.unpackAlignment=1;tex.needsUpdate=true;return tex;
 })();
-const fogU={...U,posCam:un(vec()),invVP:un(new M()),shape:un(new T.Vector4()),pulse:un(new T.Vector4()),windTex:un(windTex),
+const fogU={...U,samples:un(44),posCam:un(vec()),invVP:un(new M()),shape:un(new T.Vector4()),pulse:un(new T.Vector4()),windTex:un(windTex),
  rawZ:un(null),charged:un(0),solo:un(0),swirl:un(0),liftClock:un(0),hotPoint:un(vec())};
 const windVolume=post(noise+`
 uniform sampler2D rawZ;
@@ -3402,6 +3399,7 @@ uniform highp sampler3D windTex;
 uniform mat4 invVP;
 uniform vec3 posCam,hotPoint;
 uniform float charged,solo,swirl,liftClock;
+uniform int samples;
 uniform vec4 shape,pulse;
 float grain3(vec3 q){return texture(windTex,q*.015625).r;}
 float turb(vec3 p){
@@ -3424,13 +3422,12 @@ void main(){
  vec3 lo=min(a,b),hi=max(a,b);
  float from=max(max(max(lo.x,lo.y),lo.z),.0),to=min(min(min(hi.x,hi.y),hi.z),length(span));
  if(to<=from){gl_FragColor=vec4(0.);return;}
- const int STEPS=${cinema?62:44};
- float ds=(to-from)/float(STEPS);
+ float ds=(to-from)/float(samples);
  float t=from+ds*hash(gl_FragCoord.xy);
  vec3 rgb=vec3(0.);
  float transmission=1.;
  vec2 front=normalize(camP.xz+vec2(.00001));
- for(int i=0;i<STEPS;i++){
+ for(int i=0;i<samples;i++){
   vec3 q=camP+dir*t;t+=ds;
   float h=q.y/H;
   vec2 c=vec2(.155*sin(5.9*h+swirl*.162)+.124,.116*cos(6.8*h+swirl*.17))*h*h;
@@ -3575,6 +3572,7 @@ function cameraPressure(t){
 }
 function cyclonePressure(){
  if(fogU.shape.value.w<.0005&&fogU.pulse.value.z<.001)return;
+ fogU.samples.value=cinema?62:[44,36,26,18][cam.userData.fxTier];
  fogU.posCam.value.copy(cam.position);
  fogU.invVP.value.multiplyMatrices(cam.matrixWorld,cam.projectionMatrixInverse);
  return {material:windVolume,mode:2};

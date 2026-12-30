@@ -878,18 +878,26 @@ function clear(){
  for(const {scene} of sets.values()){
    if(scene.visible)scene.userData.endCast?.();
    scene.visible=false;
+   scene.removeFromParent();
  }
 }
 return {clear,update(move,player){
  const id=move.phase===3?[1,1,1,2,2,2,3,3,4,5][move.index]:0;
  if(!sets.has(id)){
    const scene=new THREE.Group();
-   world.add(scene);
+   scene.visible=false;
    const build=[titanGemCast,titanRing,titanEye,titanWard,titanMoon,titanSnap][id];
    sets.set(id,{scene,draw:build(THREE,scene,camera,rig,makeStreams,window)});
  }
  for(const [i,v] of sets){
-   if(i!==id&&v.scene.visible)v.scene.userData.endCast?.();
+   if(i!==id&&v.scene.visible){
+     v.scene.userData.endCast?.();
+     v.scene.removeFromParent();
+   }
+   if(i===id&&!v.scene.parent){
+     world.add(v.scene);
+     v.scene.updateWorldMatrix(true,false);
+   }
    v.scene.visible=i===id;
  }
  const s=sets.get(id).draw(move,player);

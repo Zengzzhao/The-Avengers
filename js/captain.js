@@ -27,7 +27,11 @@ function createCaptain({T,scene,hero,reflection,damage,curb,floorBelow,move,bloc
         o.castShadow=o.receiveShadow=true;
         o.material.envMap=reflection;
         o.material.envMapIntensity=.84;
-        if(o.isSkinnedMesh)o.frustumCulled=false;
+        if(o.isSkinnedMesh){
+          o.frustumCulled=false;
+          if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+          o.boundingSphere=o.geometry.boundingSphere.clone();
+        }
       });
       torso=root.getObjectByName('UpperBody');
       weapons=['Shield','Hammer'].map((name,i)=>{

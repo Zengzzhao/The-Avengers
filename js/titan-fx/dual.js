@@ -1,4 +1,14 @@
 // Titan Clean 02 / JonnyMANSON, CC BY 4.0. Adapted for live play. See README.md.
+// 第二阶段的 2.6 MB 动作表只展开一次，避免在突袭第一帧构造整张表。
+let dualTimeline;
+function prepareDualTimeline(){
+ if(!dualTimeline){
+   const data={};
+   titanTiming(data);
+   dualTimeline=data;
+ }
+ return dualTimeline;
+}
 function createTitanDualFX(THREE,world,cam,{model,mixer,actions,skin},blade){
 const window={};
 'use strict';
@@ -1769,7 +1779,7 @@ const clips=window.SKILLS,tip=.7125,slag=vec();
 let action,cut=-1,fxOn=true;
 const vectors=()=>un(Array.from({length:4},()=>new T.Vector4()));
 const finish={uniforms:{warpAt:un(new T.Vector4()),portalsV:vectors(),ringV:vectors()}},beauty={width:W,height:H};
-titanTiming(window);
+Object.assign(window,prepareDualTimeline());
 const {SiegeTiming,QuakeTiming,FoldTiming,SnareTiming,BurstTiming,FinaleTiming}=window;
 'use strict';
 const flow={etchV:un(0),spaceMix:U.spaceMix,phaseF:U.phaseF,purple:U.purple,violet:U.violet,timeV:U.tm,level:un(0),reach:un(0),edgePhase:un(0),boost:un(0)};
@@ -1963,7 +1973,9 @@ function strip(cap,frag,order=10){
  let a=new Float32Array(cap*3),b=new Float32Array(cap*4),idx=new Uint32Array(cap*3);
  const geo=new T.BufferGeometry(),pos=new T.BufferAttribute(a,3).setUsage(T.DynamicDrawUsage),uv=new T.BufferAttribute(b,4).setUsage(T.DynamicDrawUsage);
  geo.setAttribute('position',pos);geo.setAttribute('params',uv);
- for(let i=0;i<cap-2;i+=2)idx.set([i,i+1,i+2,i+2,i+1,i+3],i*3);
+ for(let i=0,k=0;i<cap-2;i+=2,k+=6){
+   idx[k]=i;idx[k+1]=idx[k+4]=i+1;idx[k+2]=idx[k+3]=i+2;idx[k+5]=i+3;
+ }
  geo.setIndex(new T.BufferAttribute(idx,1));
  const mat=new T.ShaderMaterial({vertexShader:flowCode+'uniform vec3 pole,axe;attribute vec4 params;varying vec4 par;varying float ion;void main(){par=params;ion=purpleAt(dot(position-pole,axe));gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform float spaceMix;varying float ion;varying vec4 par;'+frag,uniforms:U,transparent:true,side:T.DoubleSide,depthTest:true,depthWrite:false,blending:T.AdditiveBlending});
  mat.forceSinglePass=true;
@@ -2034,8 +2046,8 @@ function flare(p,w,h,f,kind=0,direction=null){
 const n1=vec(),orr=vec(),pl=vec(),pr=vec();
 function filament(arr,width,en,taper=0,amber=0,ripple=0,fadeIn=0){
  if(en<.001||arr.length<2)return;
- const tx=arr.length-1;
- for(let i=0;i<=tx;i++){
+ const tx=arr.length-1,stride=tx>14?1+cam.userData.fxTier:1;
+ for(let i=0;;i=Math.min(tx,i+stride)){
   const v=i/tx,A=arr[i];
   n1.subVectors(arr[Math.min(tx,i+1)],arr[Math.max(0,i-1)]);
   orr.subVectors(cam.position,A).cross(n1).normalize();
@@ -2045,29 +2057,15 @@ function filament(arr,width,en,taper=0,amber=0,ripple=0,fadeIn=0){
   let k=en*gain*Math.min(1,width*3.9/w);
   if(fadeIn>0)k*=s(0,.09,v)*s(1,.89,v);
   wires.pair(pl.copy(A).addScaledVector(orr,w),pr.copy(A).addScaledVector(orr,-w),1,-1,v,k,amber);
+  if(i===tx)break;
  }
  wires.close();
 }
-// Stable midpoint scales are shared by neighbouring samples. Shorter scales move faster.
-function path(j,steps,amp,phase,curve,grow=1){
- const pts=[];
- for(let i=0;i<=steps;i++){
-  const u=i/steps*grow,p=curve(u),a=amp*Math.min(1,s(0,.13,u)*s(1,.87,u)+.035);
-  let dx=0,dy=0,dz=0;
-  for(let k=0;k<6;k++){
-   const x=u*(3<<k),m=Math.floor(x),z=x-m,seed=j*18.735+k*191.112+m*1.667;
-   const wobble=phase*(.8+k*.38);
-   const mixn=o=>mix(rn(seed+o)+.162*sin(wobble+seed*13+o),rn(seed+o+1.667)+.162*sin(wobble+seed*13+o+21.671),z)-.5;
-   let h=1.95*pow(.569,k);
-   dx+=h*mixn(8);dy+=h*mixn(32);dz+=h*mixn(83);
-  }
-  p.x+=a*dx*.75;p.y+=a*dy;p.z+=a*dz*.69;pts.push(p);
- }
- return pts;
-}
+const path=titanArcPath(cam);
 function fork(p,end,j,w,en,time,detail=0){
  const len=p.distanceTo(end),tm=time*18;
- if(en<.012||len<.005)return;
+ if(en<.012||len<.005||cam.userData.fxTier>=2)return;
+ if(cam.userData.fxTier)detail=0;
  const pts=path(j,detail?30:19,len*.138,tm,v=>p.clone().lerp(end,v));
  filament(pts,w,en,.99,rn(j*117)<.23?2:0,j,.05);
  if(detail){
@@ -2165,6 +2163,8 @@ function sparkBlade(m){
 // Values of P and B are drives. p and b are absolute intensities including the idle floor.
 const glove={gPower:un(0),gSpace:un(0),pulseP:un(0),pulseB:un(0),clockG:U.tm,dark:un(0)};
 function gloveSurface(mat){
+ const key=mat.customProgramCacheKey();
+ mat.customProgramCacheKey=()=>key+'|dual-gauntlet';
  const before=mat.onBeforeCompile;mat.onBeforeCompile=(h,...args)=>{before.call(mat,h,...args);
   Object.assign(h.uniforms,glove);
   h.vertexShader='varying vec3 bindG;\n'+h.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n bindG=position;');
@@ -2366,6 +2366,10 @@ window.createSiegeFX=function(T,scene,model,timing,{viewer=false}={}){
  const h=2.62,w=4.1;
  const [cx,cy]=zone.point,plane=zone.z;
  wall.position.set(0,0,plane);
+ // 泰坦空场没有建筑。只有实际撞墙的分支才生成混凝土贴图及碎块。
+ const wallLight=new T.PointLight(0xb455ff,0,1.75,1.5);
+ let collide;
+ function buildWall(){
  const face=canvas(2048,1308);
  face.fillStyle='#7f8894';face.fillRect(0,0,2048,1308);
  for(let i=0;i<17500;i++){
@@ -2485,9 +2489,8 @@ window.createSiegeFX=function(T,scene,model,timing,{viewer=false}={}){
    dust.push([flare(burst,0x9d9084),V(cx+x*.17,cy+y*.17,plane-.024),V(x*.64,y*.76+.024,-random()*.54-.19),.3+random()*.43])
  }
  const flash=flare(burst,0xffc887),pulse=flare(burst,0xda98ff);
- const wallLight=new T.PointLight(0xb455ff,0,1.75,1.5);
  wallLight.position.set(cx,cy,plane-.19);burst.add(wallLight);
- function collision(f){
+ return function collision(f){
    const elapsed=(f-zone.impact)/60;
    intact.visible=elapsed<0;broken.visible=burst.visible=elapsed>=0;
    if(elapsed<0)return;
@@ -2519,6 +2522,7 @@ window.createSiegeFX=function(T,scene,model,timing,{viewer=false}={}){
    const p=V(cx,cy,plane-.13);
    flash(p,.31+.67*u,.86*u);pulse(p,.87,.38*u+.16*e);
    wallLight.intensity=.046*u+.007*e;
+ }
  }
  // Direction warning. The edge pair narrows to a fixed width and flashes on lock.
  const path=group(effects,'Locked route'),guide=group(path,'Ground strip'),sky=group(path,'Aerial rails');
@@ -2901,7 +2905,7 @@ window.createSiegeFX=function(T,scene,model,timing,{viewer=false}={}){
    f=Math.max(0,Math.min(d.end,f));
    root.visible=true;wall.visible=key==='Wall';burst.visible=false;
    wallLight.intensity=0;
-   if(wall.visible)collision(f);
+   if(wall.visible){collide??=buildWall();collide(f)}
    warning(d,f);target(d,f,key);enhanced(d,f,key);
  }
  hide();return {update,hide,root,wall,burst,reticle};
@@ -6038,15 +6042,19 @@ const {TitanSnarePath,TitanBurstPath,FinalePath}=window;
 'use strict';
 // Same timebase as the repaired rig. A jump to a frame reconstructs the full shot.
 const phaseBase={}, bladeHistory=new Map();
-let road, gateSlot,lightSlot,currentBase,prop;
-function setupPhase(){
- road={visible:false};
- phaseBase[3]=window.createQuakeFX(T,world,model,QuakeTiming);
- phaseBase[4]=window.makeFoldFX({T,scene:world,model,timing:FoldTiming});
- phaseBase[5]=window.createSnareFX(T,world,model,SnareTiming);
- phaseBase[6]=window.createBurstFX(T,world,model,BurstTiming);
- phaseBase[7]=window.createFinaleFX(T,world,model,FinaleTiming);
- Object.values(phaseBase).forEach(o=>o.hide());
+let road={visible:false}, gateSlot,lightSlot,currentBase,prop;
+function phaseEffect(n){
+ if(phaseBase[n])return phaseBase[n];
+ const build={
+   3:()=>window.createQuakeFX(T,world,model,QuakeTiming),
+   4:()=>window.makeFoldFX({T,scene:world,model,timing:FoldTiming}),
+   5:()=>window.createSnareFX(T,world,model,SnareTiming),
+   6:()=>window.createBurstFX(T,world,model,BurstTiming),
+   7:()=>window.createFinaleFX(T,world,model,FinaleTiming)
+ };
+ const effect=build[n]();
+ effect.hide();
+ return phaseBase[n]=effect;
 }
 function resetPhase(){
  if(currentBase){currentBase.hide();currentBase=null}
@@ -6177,7 +6185,7 @@ function renderExtended(i,j,enabled){
  cx.setFromMatrixColumn(cam.matrixWorld,0);cy.setFromMatrixColumn(cam.matrixWorld,1);
  wires.start();flares.start();
  if(enabled){
-   const base=currentBase=phaseBase[Math.min(7,num)];
+   const base=currentBase=phaseEffect(Math.min(7,num));
    if(num===4)base.set(item.clip,f,cam);
    else base.update(item.clip,f,{id:item.route,airborne:item.airborne,returning:item.returning});
 
@@ -6201,7 +6209,12 @@ function setupCombat(){
  riftGround=window.TitanRiftFX({THREE:T,scene:world,model});
  riftSky=window.TitanAirRiftFX({THREE:T,scene:world,model});
  const data=new Uint8Array(256*256*4);
- for(let i=0;i<data.length;i++)data[i]=Math.floor(rn(i+422)*256);
+ // 这是平铺的随机噪声，不必为每个通道求一次三角函数。
+ let seed=422;
+ for(let i=0;i<data.length;i++){
+   seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+   data[i]=seed>>>24;
+ }
  const noise=new T.DataTexture(data,256,256);
  noise.wrapS=noise.wrapT=T.RepeatWrapping;
  noise.magFilter=noise.minFilter=T.LinearFilter;noise.needsUpdate=true;
@@ -6234,15 +6247,16 @@ function poseAt(i,f){
  return {i,f,j:f,t:f/60,p,q,at,palm,gem,blue,back,n,axis,fingers,wrist,elbow,hit:at(.30,.016,-.016),face:pt('Head'),hips:pt('Hips')};
 }
 // Cache true half-frame blade transforms. Break the history at both spatial jumps.
-function prepareTrail(i){
- if(poses[i])return;
- let start=i<5?154:40,end=i<5?286:83;
- const cache=[];
- if(i!==7)for(let k=start*2;k<=end*2;k++){
+function prepareTrail(i,f){
+ // 破城突袭只读最近 5.35 帧，裂隙还要回读固定的 54–64 帧。
+ if(i===7)return;
+ const cache=poses[i]??=[];
+ const start=i<5?Math.max(154,f-6):40,end=i<5?Math.min(f,286):83;
+ for(let k=Math.floor(start*2);k<=Math.ceil(end*2);k++){
+   if(cache[k])continue;
    selectPose(i,k*.5);
    cache[k]={p:grip.getWorldPosition(vec()),q:bladeWorldRotation()};
  }
- poses[i]=cache;
 }
 function trackSword(i,f,d){
  const k=Math.floor(2*f),a=poses[i][k],b=poses[i][k+1]||a,u=2*f-k;
@@ -6370,7 +6384,7 @@ function renderSkill(i,j,active=true){
  if(i>=10)return renderExtended(i,j,active);
  cut=i;fxOn=active;
  const f=Math.max(0,Math.min(clips[i].frames-1,j)),rift=i>=5,stop=i===7;
- prepareTrail(i);
+ prepareTrail(i,f);
  const m=poseAt(i,f),aim=vec(),t=m.t;
  if(window.debugPose){const fmt=v=>v.toArray().map(x=>Math.round(x*1000)).join(',');console.log(i+' '+f,...[m.hips,m.face,m.at(-tip),m.at(tip),m.palm].map(fmt))}
  const impact=[222,213,213,201,201,59,59,18,59,59][i];
@@ -7702,7 +7716,7 @@ function revision(m,aim){
 }
 
 
-setupCombat();setupPhase();gloveSurface(skin.material);skin.material.needsUpdate=true;
+setupCombat();gloveSurface(skin.material);skin.material.needsUpdate=true;
 blade.children.filter(o=>o.isMesh&&!o.userData.conductor).forEach(electrify);
 const routes=new Map(clips.map((c,i)=>[c.clip,i]));
 // The individual rift clips are contiguous slices of the combined takes.

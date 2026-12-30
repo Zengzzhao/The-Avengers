@@ -704,6 +704,7 @@ window.makeRewind=function(T,scene,skin){
  echo.bind(new T.Skeleton(bones,skin.skeleton.boneInverses.map(m=>m.clone())),skin.bindMatrix);
  echo.bindMode=T.DetachedBindMode;echo.bindMatrixInverse.copy(skin.bindMatrixInverse);
  echo.matrixAutoUpdate=false;echo.matrix.copy(skin.matrixWorld);echo.frustumCulled=false;echo.renderOrder=3;
+ echo.boundingSphere=new T.Box3().setFromBufferAttribute(skin.geometry.attributes.position).getBoundingSphere(new T.Sphere());
  echo.name='4 秒前的空心旧影';root.add(echo);
  const badge=document.createElement('canvas');badge.width=640;badge.height=148;
  const ctx=badge.getContext('2d'),tex=new T.CanvasTexture(badge);

@@ -52,52 +52,17 @@ function createIronAttacks(T, audio) {
 function createRepulsor(T, glow) {
   const bolt=new T.Group();
   bolt.name='Repulsor';
-  const head=new T.Mesh(new T.SphereGeometry(1,12,8),new T.MeshBasicMaterial({color:0xfff9de,toneMapped:false}));
+  const head=new T.Mesh(new T.SphereGeometry(1,12,8),new T.MeshBasicMaterial({color:0xeaffff,toneMapped:false}));
   head.scale.set(.043,.043,.145);
   bolt.add(head);
-  glow(bolt,0xffbd54,0,0,0,.78,.78,.88);
-  glow(bolt,0xffedac,0,0,0,1.35,.12,.8);
+  glow(bolt,0x40bfff,0,0,0,.78,.78,.88);
+  glow(bolt,0xc4fcff,0,0,0,1.35,.12,.8);
   const pulse=new T.Group();
   pulse.name='RepulsorPulse';
   bolt.add(pulse);
-  const tube=new T.CylinderGeometry(1,.55,1,12,8,true);
-  tube.rotateX(Math.PI/2);
-  tube.translate(0,0,-.5);
-  const material=new T.ShaderMaterial({
-    uniforms:{intensity:{value:1}},
-    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-    vertexShader:`
-      varying float along;
-      varying float facing;
-      void main(){
-        along=uv.y;
-        vec4 p=modelViewMatrix*vec4(position,1.);
-        vec3 axis=normalize(modelViewMatrix[2].xyz);
-        vec3 radial=-p.xyz+axis*dot(axis,p.xyz);
-        facing=abs(dot(normalize(normalMatrix*normal),normalize(radial)));
-        gl_Position=projectionMatrix*p;
-      }`,
-    fragmentShader:`
-      uniform float intensity;
-      varying float along;
-      varying float facing;
-      void main(){
-        float f=smoothstep(0.,.07,along)*(.62+.38*along);
-        float core=pow(facing,12.);
-        vec3 light=vec3(1.,.36,.045)*pow(facing,2.)+core*vec3(1.,1.25,1.);
-        gl_FragColor=vec4(light,f*intensity);
-      }`
-  });
-  pulse.add(new T.Mesh(tube,material));
-  const scatter=material.clone();
-  scatter.uniforms.intensity.value=.18;
-  const fringe=new T.Mesh(tube,scatter);
-  fringe.scale.set(2.7,2.7,1);
-  pulse.add(fringe);
-  // 细热芯与外层等离子光分开，贴近视线轴时也有清晰的光路。
-  const core=new T.Mesh(tube,head.material);
-  core.scale.set(.18,.18,1);
-  pulse.add(core);
+  const ray=createArcBeam(T,1,2.8);
+  ray.mesh.position.z=-1;
+  pulse.add(ray.mesh);
   return bolt;
 }
 

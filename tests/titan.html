@@ -3,8 +3,10 @@
 <meta charset="utf-8">
 <base href="../">
 <title>灭霸最终战回归测试</title>
+<link rel="icon" href="data:,">
 <pre id="result">正在加载实战模型…</pre>
 <script src="vendor/three.r170.min.js"></script>
+<script src="js/combat-fx.js"></script>
 <script src="js/thanos.js"></script>
 <script src="js/titan-fx/body.js"></script>
 <script src="js/titan-fx/blade.js"></script>
@@ -34,14 +36,33 @@ async function test(){
   const enemies=[], hero={position:v()}, noop=()=>{};
   const moves=new Set(), clips=new Set(), transitions=new Set(), stones=new Set();
   const prepare=prepareThanos, factory=createTitanSkills;
+  prepareDualTimeline();
+  const effects=new T.Scene(), hits=createCombatFX(T,effects);
+  for(const tier of [0,1,2,3]){
+    hits.update(1/60,tier);
+    for(let i=0;i<80;i++)hits.burst(v(i,2,0),0xff8123,1.5,v(0,0,1),true,true);
+    assert(effects.children.length===2&&effects.children.every(o=>o.visible),'命中特效未合批');
+    for(const mesh of effects.children)for(const a of Object.values(mesh.geometry.attributes))
+      assert(a.array.every(Number.isFinite),'粒子缓冲出现非法值');
+    hits.update(.6,tier);
+    assert(effects.children.every(o=>!o.visible),'命中特效超时残留');
+    hits.reset();
+  }
   const camera=new T.PerspectiveCamera(60,16/9,.09,1550);
   const painted=new Set();
-  let active;
+  const profile=new URLSearchParams(location.search).get('tier');
+  const fixed=profile!==null&&/^[0-3]$/.test(profile);
+  const times=new Map();
+  let active,warmCount=0,warmHidden=false,idlePoint;
   let actor, damage=0, collapses=0, elapsed=0, cleared=0, resumed=0;
   const arena=createTitanArena({
     T,scene,hero,camera,glowMap:null,paving:new T.Texture(),audio:{play:noop},reducedMotion:{matches:false},
     buildings:[{x:24,z:24,bounds:[{height:30}]}],
-    atmosphere:{getCurrent:()=>({id:'day'}),setPreset:noop,dissolve:noop,closeUp:noop},
+    atmosphere:{async warmArena(stage,[actorGroup,,blade]){
+      warmCount++;
+      warmHidden=!stage.parent&&!actorGroup.parent&&blade.children.length>0;
+      await Promise.resolve();
+    },getCurrent:()=>({id:'day'}),setPreset:noop,dissolve:noop,closeUp:noop},
     prepare(){elapsed=cleared=resumed=0},
     clearCity(){assert(!actor.g.parent&&!hero.visible&&!cleared,'清场时机错误');cleared++},
     resume(){assert(hero.visible&&cleared===1,'过场提前结束');resumed++},
@@ -50,6 +71,7 @@ async function test(){
   window.prepareThanos=(...args)=>{
     const model=prepare(...args), cast=model.cast;
     actor=model;
+    idlePoint=model.body.getVertexPosition(64203,v()).applyMatrix4(model.body.matrixWorld);
     model.cast=(id,...rest)=>{stones.add(id);cast(id,...rest)};
     return model;
   };
@@ -106,15 +128,25 @@ async function test(){
         active=null;
       }
       duel.update(1/30);
-      if(i%16===0||active&&!painted.has(active.name)){
+      if(i%(fixed?5:16)===0||active&&!painted.has(active.name)){
         camera.position.copy(hero.position).add(v(0,3,-4));
         camera.lookAt(boss.g.position);
-        const cue=duel.paint();
+        const tier=fixed?Number(profile):(i>>6)%4;
+        const before=fixed?performance.now():0;
+        const cue=duel.paint(tier);
+        if(fixed){
+          const elapsed=performance.now()-before;
+          const name=active?.name||'待机与宝石';
+          if(!times.has(name))times.set(name,[]);
+          times.get(name).push(elapsed);
+        }
+        arena.animate(1/30,tier,cue);
         if(active&&!active.transition){
           assert(Number.isFinite(cue.charge),active.clip+' 缺少特效 '+active.frame+' '+i);
           painted.add(active.name);
         }
         const group=scene.getObjectByName('Titan | combat FX');
+        assert(group.children.length<=1,'退场技能仍参与矩阵更新');
         group.traverseVisible(o=>{check(o.position);check(o.scale);check(o.quaternion)});
       }
       if(i%5===0){
@@ -135,6 +167,9 @@ async function test(){
       assert(y>=-1e-5&&y<=6.41&&(boss.air||Math.abs(y)<1e-5),'灭霸悬空 '+y);
       if(y>.5)jumped=true;
     }
+    assert(warmHidden&&warmCount===1,'首次预热或重开复用失败');
+    const baked=v().fromBufferAttribute(actor.echo.attributes.position,64203);
+    assert(baked.distanceTo(idlePoint)<.0001,'幻象烘焙混入实战姿势');
     assert(jumped&&[...limits].join()==='0,6,12','跳跃或三阶段限高错误');
     assert([0,2,.18,-.84].every(x=>shapes.has(x)),'危险区形状缺失 '+[...shapes]);
     assert(!boss.hp&&damage>0,'战斗未结束或未造成伤害');
@@ -172,7 +207,16 @@ async function test(){
   assert(resumed===1&&cleared===1&&enemies.length===1&&duel.flightLimit===0&&!duel.entering,'直达失败');
   duel.reset();
   assert(scene.children.length===2,'直达后清场失败');
-  output.textContent='通过 · 无提前露出、直达、边界、攻击范围 · 5 秒登场、三阶段限高、灭霸落地、地面与空中各 29 招及特效、2 次觉醒、6 种宝石、响指释放与打断、复活、胜利和重开';
+  output.textContent='通过 · 粒子复用、无提前露出、直达、边界、攻击范围 · 5 秒登场、三阶段限高、灭霸落地、地面与空中各 29 招及特效、2 次觉醒、6 种宝石、响指释放与打断、复活、胜利和重开';
+  if(fixed){
+    output.textContent+='\n特效负载档位 '+profile+' · 仅统计 JS 特效更新耗时，不含 GPU 渲染\n招式\t样本数\t首次 (ms)\tP95 (ms)\t最高 (ms)';
+    for(const [name,values] of times){
+      const first=values[0];
+      values.sort((a,b)=>a-b);
+      const p95=values[Math.ceil(values.length*.95)-1];
+      output.textContent+='\n'+[name,values.length,first.toFixed(1),p95.toFixed(1),values.at(-1).toFixed(1)].join('\t');
+    }
+  }
 }
 test().catch(error=>{output.textContent=error.stack;console.error(error)});
 </script>

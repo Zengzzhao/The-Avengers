@@ -3,6 +3,32 @@
 function createCombatAudio() {
   let ctx, master, buffer, engine, turbine, muted = false, playing = false;
   const last = new Map();
+  const field=[];
+  let rumble,space;
+  // 七个共用声像位置。远处的反射声左右交错，保留原始瞬态和中心对白。
+  function arena(on){
+    if(!rumble)return;
+    rumble.gain.setTargetAtTime(on?.081:0,ctx.currentTime,.44);
+    space.gain.setTargetAtTime(on?.13:0,ctx.currentTime,.14);
+  }
+  function spatialMix(){
+    const early=ctx.createBiquadFilter();
+    early.type='lowpass';early.frequency.value=2200;
+    space=ctx.createGain();space.gain.value=0;
+    early.connect(space).connect(master);
+    for(let i=0;i<7;i++){
+      const pan=ctx.createStereoPanner();
+      pan.pan.value=(i-3)*.28;
+      pan.connect(master);
+      field.push(pan);
+    }
+    for(const [time,side,gain] of [[.069,-.73,.72],[.113,.65,.58],[.187,-.2,.31]]){
+      const delay=ctx.createDelay(.25),pan=ctx.createStereoPanner(),amount=ctx.createGain();
+      delay.delayTime.value=time;pan.pan.value=side;amount.gain.value=gain;
+      delay.connect(pan).connect(amount).connect(early);
+      for(const bus of field)bus.connect(delay);
+    }
+  }
   const samples = new Map();
   let loadingStarted = false, talking = false;
 
@@ -15,6 +41,13 @@ function createCombatAudio() {
 
   // 游戏事件 → CC0 采样分层映射：[文件名, 音量, 基准播放速率, 延迟秒]
   const sampleMap = {
+    armorHit: [['crit',.21,1.42,0],['punch',.53,.78,.012],['hit-light',.2,1.61,.039]],
+    titanBlade: [['swing',.55,.61,0],['whip',.36,.71,.052],['crit',.16,.56,.09]],
+    titanHit: [['hit-heavy',.62,.73,0],['thud',.46,.86,.029]],
+    rupture: [['land-heavy',.57,.59,0],['crit',.29,.63,.049],['hit',.23,.68,.149]],
+    detonate: [['hit-heavy',.64,.76,0],['land-heavy',.45,.61,.051]],
+    stoneBeam: [['whoosh',.44,.49,0],['kick',.36,.65,.02]],
+    deflect: [['crit',.28,1.45,0],['thud',.32,1.32,.014]],
     swing: [['swing',.46,1.18,0],['whoosh',.21,.83,.022]],
     shot: [['whip',.31,1.46,0],['thud',.29,1.28,.01]],
     beam: [['hit-heavy',.43,.71,0],['whoosh',.4,.62,.048]],
@@ -56,7 +89,7 @@ function createCombatAudio() {
     }
   }
 
-  function playSampleLayer(file, level, rate, delay, distance) {
+  function playSampleLayer(file, level, rate, delay, distance, bus) {
     const buf = samples.get(file);
     if (!buf || !ctx || !master) return false;
     const t = ctx.currentTime + delay;
@@ -66,7 +99,7 @@ function createCombatAudio() {
     src.playbackRate.value = rate * (0.94 + Math.random() * 0.12);
     const g = ctx.createGain();
     g.gain.value = level / (1 + distance * 0.04);
-    src.connect(g).connect(master);
+    src.connect(g).connect(bus);
     src.start(t);
     return true;
   }
@@ -102,6 +135,11 @@ function createCombatAudio() {
         engine = ctx.createGain();
         engine.gain.value = 0;
         wind.connect(turbine).connect(engine).connect(master);
+        spatialMix();
+        const air=ctx.createBiquadFilter();
+        air.type='bandpass';air.frequency.value=97;air.Q.value=.81;
+        rumble=ctx.createGain();rumble.gain.value=0;
+        wind.connect(air).connect(rumble).connect(master);
         wind.start();
         preloadSamples();
       }
@@ -112,13 +150,13 @@ function createCombatAudio() {
       master = ctx = null;
     }
   }
-  function voice(type, from, to, duration, level, delay = 0) {
+  function voice(type, from, to, duration, level, delay = 0, bus=master) {
     const t = ctx.currentTime + delay;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(level, t + .007);
     gain.gain.exponentialRampToValueAtTime(.0001, t + duration);
-    gain.connect(master);
+    gain.connect(bus);
     const noise = type === 'noise';
     const source = noise ? ctx.createBufferSource() : ctx.createOscillator();
     const node = noise ? ctx.createBiquadFilter() : source;
@@ -137,6 +175,12 @@ function createCombatAudio() {
     source.stop(t + duration + .01);
   }
   const sounds = {
+    armorHit: [['sine',224,53,.145,.45],['triangle',1766,1140,.13,.059],['sine',2920,2110,.17,.03,.018]],
+    titanBlade: [['noise',270,2850,.24,.37],['triangle',226,51,.35,.3,.055],['sine',766,293,.44,.115,.078]],
+    titanHit: [['sine',149,38,.39,.75],['noise',2430,122,.32,.4],['triangle',433,66,.23,.14,.02]],
+    rupture: [['sine',121,34,.74,.64],['noise',3950,125,.34,.47],['noise',720,78,.85,.56,.065],['triangle',92,42,.68,.23,.051]],
+    detonate: [['sine',148,33,.5,.65],['noise',5000,107,.55,.62],['noise',893,88,.85,.49,.04]],
+    stoneBeam: [['triangle',347,51,.86,.39],['noise',3700,160,.76,.49],['sine',132,37,.71,.62],['sawtooth',77,47,.52,.12,.054]],
     assemble: [['noise',470,5200,.3,.18],['sine',280,1350,.28,.064],['noise',4900,940,.08,.25,.24]],
     retract: [['noise',4700,340,.23,.2],['sine',1100,290,.19,.06]],
     slice: [['noise',340,5200,.24,.42,.05],['triangle',810,180,.27,.13,.12],['noise',3600,210,.26,.32,.18]],
@@ -145,9 +189,9 @@ function createCombatAudio() {
     deflect: [['noise',5400,620,.17,.34],['sine',1270,480,.29,.14],['triangle',240,60,.23,.28]],
     jarvis: [['noise',1800,510,.12,.028],['sine',430,970,.105,.042],['sine',1320,1180,.14,.024,.04]],
     suitAlert: [['sine',850,540,.14,.09],['sine',850,540,.14,.065,.115]],
-    capacitor: [['sine',430,2190,.18,.12],['triangle',210,890,.14,.08]],
+    capacitor: [['sine',360,2300,.17,.11],['triangle',205,1130,.16,.09],['noise',630,5900,.17,.13]],
     shot: [['sine',198,46,.24,.43],['sawtooth',1850,215,.13,.07],['noise',6400,640,.16,.24],['triangle',960,82,.19,.14,.015]],
-    beam: [['sine',171,36,.7,.61],['sawtooth',146,62,.87,.18],['triangle',1480,170,.56,.15],['noise',4100,200,.92,.52]],
+    beam: [['sine',171,36,.7,.61],['sawtooth',184,74,.45,.15],['triangle',1680,230,.37,.13],['noise',4750,200,.65,.54],['sine',74,43,.48,.44,.28]],
     scan: [['sine',680,940,.075,.09]],
     acquired: [['sine',1130,1130,.09,.085],['sine',1590,1590,.11,.08,.09]],
     missile: [['sine',165,46,.34,.46],['noise',400,3500,.67,.4],['triangle',180,520,.46,.13]],
@@ -185,28 +229,29 @@ function createCombatAudio() {
     win: [523,659,784,1047].map((f, i) => ['triangle',f,f,.65,.2,i*.14])
   };
   // 攻击声的瞬态由采样提供，合成层保留低频、金属尾音和能量扫频。
-  const layered=new Set(['swing','punch','shot','beam','nanoFire','slice','missile','plasma',
+  const layered=new Set(['armorHit','titanBlade','titanHit','rupture','detonate','stoneBeam','deflect','swing','punch','shot','beam','nanoFire','slice','missile','plasma',
     'shieldThrow','hammerThrow','catchWeapon','boom','collapse','slam','hit','thwip','webStrike','webBlossom']);
-  const spacing={hit:.072,plasma:.085,boom:.095,slam:.11,collapse:.36};
-  function play(name, distance = 0) {
+  const spacing={armorHit:.08,rupture:.17,titanHit:.11,detonate:.12,titanBlade:.11,hit:.072,plasma:.085,boom:.095,slam:.11,collapse:.36};
+  function play(name, distance = 0, pan=0) {
     if (!ctx || !playing || muted || ctx.currentTime - (last.get(name) ?? -1) < (spacing[name] ?? .055)) return;
     last.set(name, ctx.currentTime);
     const layers = sampleMap[name];
     const blend=layered.has(name);
+    const bus=blend?field[Math.round(3+3*Math.max(-1,Math.min(1,pan)))]:master;
     if(blend)distance*=.72;
     if (layers) {
       let played = false;
       for (const [file, lvl, rate, delay] of layers) {
-        if (playSampleLayer(file, lvl, rate, delay, distance)) played = true;
+        if (playSampleLayer(file, lvl, rate, delay, distance, bus)) played = true;
       }
       if (played && !blend) return;
     }
     if (!sounds[name]) return;
     const detune=blend?.96+Math.random()*.08:1;
-    for (const [type, a, b, d, g, t] of sounds[name]) voice(type, a*detune, b*detune, d, g / (1 + distance * .04), t);
+    for (const [type, a, b, d, g, t] of sounds[name]) voice(type, a*detune, b*detune, d, g / (1 + distance * .04), t,bus);
   }
   return {
-    start, play,
+    start, play, arena,
     dialogue(on) { if(talking!==on) {talking=on; volume();} },
     get context(){return ctx;},
     get muted(){return muted;},

@@ -304,10 +304,13 @@ function createBladeTrail(T,scene) {
     fragmentShader:`varying vec2 v;
       void main(){
         float edge=smoothstep(.91,.988,v.x)+.6*exp(-pow(abs(v.x-.82)*82.,2.));
-        float filaments=pow(.5+.5*cos(v.x*91.+v.y*3.),9.);
+        float filament=v.x+.014*v.y*sin(v.y*27.+v.x*5.);
+        float filaments=pow(.5+.5*cos(filament*91.+v.y*3.),9.);
+        float glint=exp(-abs(filament-.937)*84.)*(.6+.4*cos(v.y*43.));
         vec3 col=mix(vec3(.095,.55,1.),vec3(.94,1.,1.),edge+.2*filaments);
         float a=pow(max(0.,1.-v.y),1.2)*smoothstep(0.,.58,v.x);
-        gl_FragColor=vec4(col,a*(.48+.49*edge+.22*filaments));
+        col+=vec3(.65,.58,.27)*glint;
+        gl_FragColor=vec4(col,a*(.34+.59*edge+.43*filaments+.5*glint));
       }`
   }));
   ribbon.name='SilverArc';ribbon.frustumCulled=false;ribbon.layers.set(1);scene.add(ribbon);
@@ -344,13 +347,8 @@ function createBladeTrail(T,scene) {
 function createNanoBeam(T,scene,glow) {
   const beam=new T.Group(), end=new T.Vector3(), dir=new T.Vector3(), forward=new T.Vector3(0,0,1);
   scene.add(beam);beam.name='NanoDischarge';beam.visible=false;
-  const geo=new T.CylinderGeometry(1,.72,1,16).rotateX(Math.PI/2).translate(0,0,.5);
-  for(const [r,color,opacity] of [[.061,0xeeffff,1],[.107,0x19d8ff,.67],[.21,0x147aff,.29]]) {
-    const mat=new T.MeshBasicMaterial({color,opacity,transparent:true,depthWrite:false,toneMapped:false,blending:opacity===1?T.AdditiveBlending:T.NormalBlending});
-    const tube=new T.Mesh(geo,mat);
-    tube.renderOrder=opacity===1?2:1;
-    tube.scale.set(r,r,1);beam.add(tube);
-  }
+  const discharge=createArcBeam(T,1,.44,true);
+  beam.add(discharge.mesh);
   const arcGeo=new T.BufferGeometry();
   const points=new T.BufferAttribute(new Float32Array(3*64*6),3).setUsage(T.DynamicDrawUsage);
   arcGeo.setAttribute('position',points);
@@ -368,6 +366,7 @@ function createNanoBeam(T,scene,glow) {
     const length=dir.length();
     if(life<=0 || length<.01) {clear();return;}
     beam.quaternion.setFromUnitVectors(forward,dir.normalize());
+    discharge.age.value=.19-life;
     const power=Math.sqrt(life/.19);
     beam.scale.set(power,power,length);
     let j=0;

@@ -272,7 +272,8 @@ const fragment=`
 // Skin-space distances in mm keep the inlay attached when the armour bends.
 varying vec3 titan_bodyRest;
 uniform float titan_bodyGlow[6];
-uniform vec4 titan_flowCue,titan_lensCue,titan_bodyCue;
+uniform vec4 titan_flowCue,titan_lensCue,titan_bodyCue,titan_contact;
+uniform vec3 titan_impactColor;
 float titan_glint(float v){return exp(-v*v);}
 float titan_fillet(vec2 p,vec2 a,vec2 b){
  vec2 edge=b-a,delta=p-a;
@@ -1846,6 +1847,7 @@ function attach(T,root,options={}){
  if(!mesh)throw new Error('Titan body mesh missing: '+root.name);
  if(installed.has(mesh))return installed.get(mesh);
  const refs=[],u={
+  titan_contact:{value:new T.Vector4(0,0,0,0)},titan_impactColor:{value:new T.Color()},
   titan_flowCue:{value:new Float32Array(4)},titan_lensCue:{value:new Float32Array(4)},
   titan_bodyCue:{value:new Float32Array(4)},titan_bodyGlow:{value:new Float32Array(6)}
  };
@@ -1861,8 +1863,15 @@ function attach(T,root,options={}){
      const target=fs.includes('tonemapping')?'gl_FragColor.rgb':'outgoingLight';
      const metal=m.isMeshStandardMaterial||m.isMeshPhysicalMaterial?'metalnessFactor':'.64';
      const ndv=m.isMeshBasicMaterial?'1.':'abs(dot(normalize(vViewPosition),normal))';
+     // 用片元到碰撞点的距离做局部受光，避免添加动态灯和额外阴影遍历。
+     const flash=metal==='.64'?'':`
+       if(titan_contact.w>0.){
+         vec3 delta=vViewPosition+(viewMatrix*vec4(titan_contact.xyz,1.)).xyz;
+         float light=titan_contact.w*exp(-1.56*dot(delta,delta));
+         ${target}+=titan_impactColor*light*(.48+1.76*(1.-abs(dot(normalize(vViewPosition),normal))));
+       }`;
      s.fragmentShader=fragment+s.fragmentShader.replace(fs,
-      'if(titan_bodyCue.z>.5){'+target+'=titan_lightChannels('+target+',titan_bodyRest,'+ndv+','+metal+',titan_lensCue.w);}\n'+fs);
+      'if(titan_bodyCue.z>.5){'+target+'=titan_lightChannels('+target+',titan_bodyRest,'+ndv+','+metal+',titan_lensCue.w);}\n'+flash+'\n'+fs);
    }
    const keyed=()=>stamp+'|titan-body-1.0';
    m.onBeforeCompile=hook;m.customProgramCacheKey=keyed;m.needsUpdate=true;
@@ -1870,7 +1879,16 @@ function attach(T,root,options={}){
  }
  const mantle=options.mesh||options.mantle===false?null:makeMantle(T,mesh);
  let arc=null,halo=null,field=null,spectrum=null,transfer=null,dust=null,latest=null;
- const api={mesh,get current(){return latest},update(data={}){
+ const api={mesh,get current(){return latest},
+   contact(p,color,strength){
+     u.titan_contact.value.set(p.x,p.y,p.z,strength);
+     u.titan_impactColor.value.set(color);
+   },
+   fade(dt){
+     const p=u.titan_contact.value;
+     p.w=Math.max(0,p.w-dt*8);
+   },
+   update(data={}){
    const raw=latest=state(data),level=raw.level;
    const sequence=raw.transition||raw.death||raw.entrance;
    const s=sequence?{...raw,time:sequence.clock}:data.shared?{...raw,time:num(data.fxTime,raw.time)}:raw;

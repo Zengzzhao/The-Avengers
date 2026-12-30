@@ -237,7 +237,11 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
 
         if(sunDiskAmt<.01){
           float rim=abs(d-.102);
-          c=mix(vec3(.043,.009,.058),c,smoothstep(.10,.104,d));
+          vec2 radial=v.xy-sunDir.xy;
+          float angle=atan(radial.y,radial.x);
+          float corona=.6+.2*sin(angle*31.+time*.37)+.19*cos(angle*13.-time*.28);
+          c=mix(vec3(.019,.006,.042)+vec3(.14,.04,.11)*smoothstep(.04,.102,d),c,smoothstep(.10,.104,d));
+          c+=vec3(1.,.33,.075)*corona*exp(-rim*76.)*(.69+.31*cos(87.*angle));
           c+=vec3(1.,.48,.13)*(.54*exp(-42.*rim)+2.*exp(-530.*rim));
         }
         c = mix(groundHaze, c, smoothstep(-0.08, 0.04, v.y));
@@ -720,12 +724,84 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     try { drawShadows(lights,root,view); }
     finally { view.layers.mask=mask; }
   };
-  function renderFrame(useBloom,heat,motion,detail,fx) {
+  // 两个渲染目标的色彩空间不同。按实战目标预编译，不能把角色加入城市来预热。
+  async function warmArena(stage,actors){
+    const saved=renderer.getRenderTarget(),mask=camera.layers.mask;
+    const programs=[],textures=new Set(),prior=new Set(renderer.info.programs);
+    function compile(root){
+      programs.push(renderer.compileAsync(root,camera,scene));
+      root.traverse(o=>{
+        const mat=o.material;
+        if(!mat)return;
+        for(const key of ['map','normalMap','metalnessMap','roughnessMap','aoMap','emissiveMap']){
+          const map=mat[key];
+          if(map?.image&&map.version)textures.add(map);
+        }
+      });
+    }
+    try{
+      renderer.setRenderTarget(mainRT);
+      camera.layers.set(0);
+      compile(stage);
+      renderer.setRenderTarget(null);
+      camera.layers.set(1);
+      for(const actor of actors)compile(actor);
+    }finally{
+      renderer.setRenderTarget(saved);
+      camera.layers.mask=mask;
+    }
+    const added=renderer.info.programs.filter(p=>!prior.has(p));
+    // 首次贴图上传会触发解码。把大贴图分帧提交，避免挤在恢复操作的首帧。
+    await new Promise(requestAnimationFrame);
+    let start=performance.now();
+    for(const map of textures){
+      renderer.initTexture(map);
+      if(performance.now()-start>5){
+        await new Promise(requestAnimationFrame);
+        start=performance.now();
+      }
+    }
+    // 编译和缓冲区上传可以重叠，等离屏绘制后再检查链接状态。
+    // compileAsync 只准备程序。用离屏深度绘制触发顶点缓冲和形变纹理的首次上传。
+    // 仅借用几何体，角色本身始终留在场外，不改动主场景、骨架或镜头。
+    const scratch=new T.WebGLRenderTarget(4,4);
+    const depth=new T.MeshDepthMaterial();
+    const probe=new T.Mesh(undefined,depth);
+    probe.frustumCulled=false;
+    const view=new T.PerspectiveCamera();
+    const geometries=new Set();
+    for(const actor of actors)actor.traverse(o=>{if(o.isMesh)geometries.add(o.geometry)});
+    try{
+      for(const geometry of geometries){
+        const target=renderer.getRenderTarget();
+        try{
+          renderer.setRenderTarget(scratch);
+          probe.geometry=geometry;
+          probe.updateMorphTargets();
+          renderer.render(probe,view);
+        }finally{renderer.setRenderTarget(target)}
+        if(performance.now()-start>5){
+          await new Promise(requestAnimationFrame);
+          start=performance.now();
+        }
+      }
+    }finally{
+      depth.dispose();
+      scratch.dispose();
+    }
+    await Promise.all(programs);
+    // r170 首次使用时才查询 uniform 和 attribute 的位置。仅处理本次新增的程序。
+    for(const program of added){
+      program.getUniforms?.();
+      program.getAttributes?.();
+    }
+  }
+  function renderFrame(useBloom,heat,motion,detail,fx,tier=0) {
     const mask=camera.layers.mask, clear=renderer.autoClear;
     const updateMatrices=scene.matrixWorldAutoUpdate, cityVisible=sceneRoot.visible;
     try {
       camera.layers.set(0);
-      drawWorld(useBloom,heat,motion,detail,fx);
+      drawWorld(useBloom,heat,motion,detail,fx,tier);
       scene.matrixWorldAutoUpdate=false;
       sceneRoot.visible=false;
       camera.layers.set(1);
@@ -740,7 +816,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       scene.matrixWorldAutoUpdate=updateMatrices;
     }
   }
-  function drawWorld(useBloom,heat,motion,detail,fx) {
+  function drawWorld(useBloom,heat,motion,detail,fx,tier) {
     renderer.setRenderTarget(mainRT);
     renderer.render(scene, camera);
 
@@ -755,9 +831,11 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     else q.w=0
     u.detail.value=detail;
     const power=min(1,max(0,fx?.charge||0,fx?.attack||0));
-    const post=motion&&fx?.post;
-    u.titan.value.set(power,fx?.dim||0,fx?.clock||0,post?1:0);
-    if(post){
+    // 没有活动传送门时跳过每像素的四次投影和扭曲运算。
+    const post=motion&&tier<2&&fx?.post;
+    const warp=post&&(Math.abs(post.warpAt.value.w)>.0001||post.portalsV.value.some(p=>p.w>.0001));
+    u.titan.value.set(power,fx?.dim||0,fx?.clock||0,warp?1:0);
+    if(warp){
       u.titanWarp.value.copy(post.warpAt.value);
       for(let i=0;i<4;i++){
         u.portals.value[i].copy(post.portalsV.value[i]);
@@ -767,7 +845,9 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     const air=fx?.air;
     u.airMode.value=air&&(air.mode===2||motion&&useFloat)?air.mode:0;
     if(u.airMode.value){
-      airRT.setSize(bloomW*2,bloomH*2);
+      // 体积风暴沿每条视线步进数十次，限制采样像素并保持固定尺寸。
+      const scale=min([1.5,1,.85,.7][tier],480/bloomH,800/bloomW);
+      airRT.setSize(max(2,floor(bloomW*scale)),max(2,floor(bloomH*scale)));
       airQuad.material=air.material;
       if(air.mode===2)air.material.uniforms.rawZ.value=mainRT.depthTexture;
       renderer.setRenderTarget(airRT);
@@ -810,7 +890,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     cyclePreset,
     resize,
     update,
-    renderFrame,
+    renderFrame,warmArena,
     isRain: () => targetId === 'rain'
   };
 }

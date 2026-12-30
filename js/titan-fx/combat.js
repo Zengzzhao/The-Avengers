@@ -53,7 +53,7 @@ function createTitanFX(T,scene,camera,actor,hero) {
   function stage(n) {
     if(!stages.has(n)) {
       const rig=titanSampler(T,actor),world=new T.Group();
-      group.add(world);
+      world.visible=false;
       const materials=n===3?base:base.map(m=>m.clone());
       sword.forEach((o,i)=>o.material=materials[i]);
       const factory=[null,createTitanBladeFX,createTitanDualFX,createTitanStones][n];
@@ -70,10 +70,12 @@ function createTitanFX(T,scene,camera,actor,hero) {
     for(const {world,fx} of stages.values()){
       if(world.visible)fx.clear?.();
       world.visible=false;
+      world.removeFromParent();
       if(fx.glove)for(const u of Object.values(fx.glove))u.value=0;
     }
   }
-  function update(phase,move,gem) {
+  function update(phase,move,gem,tier=0) {
+    cam.userData.fxTier=tier;
     const action=actor.current(),clip=action.getClip(),time=action.time;
     const cast=!move&&gem?{phase:0,id:gem.id,progress:1-gem.left/gem.duration,clip:clip.name,frame:time*60}:null;
     const skill=move?.transition?null:move||cast;
@@ -84,10 +86,12 @@ function createTitanFX(T,scene,camera,actor,hero) {
       for(const entry of stages.values()){
         if(entry!==active&&entry.world.visible){
           entry.fx.clear?.();
+          entry.world.removeFromParent();
           if(entry.fx.glove)for(const u of Object.values(entry.fx.glove))u.value=0;
         }
         entry.world.visible=entry===active;
       }
+      if(!active.world.parent)group.add(active.world);
       sword.forEach((o,i)=>o.material=active.materials[i]);
       group.visible=true;
       group.scale.copy(root.scale);
@@ -128,7 +132,7 @@ function createTitanFX(T,scene,camera,actor,hero) {
         skill.core.scale.setScalar(.17);
         skill.halo.material.opacity=.11;
       }
-      // Keep the city's light count stable across clips and portal jumps.
+      // 灯光不能改变主场景的着色器变体数量。
       active.world.traverseVisible(o=>{if(o.isLight)o.layers.disableAll()});
     }
     common.update(phase,move,gem,action,cam);
@@ -138,5 +142,53 @@ function createTitanFX(T,scene,camera,actor,hero) {
     return cue;
   }
   hide();
-  return {update,hide,group};
+  function openingBlade(){
+    // 第一招第一次换剑材质也会触发编译。用同一组材质预热，保留过场中的待机剑。
+    const previews=new T.Group();
+    try{
+      const first=stage(1);
+      sword.forEach((o,i)=>previews.add(new T.Mesh(o.geometry,first.materials[i])));
+    }finally{
+      sword.forEach((o,i)=>o.material=base[i]);
+    }
+    return previews;
+  }
+  return {update,hide,group,openingBlade,contact:bodyFX.contact,fade:bodyFX.fade};
+}
+
+// 同一条电弧的相邻点通常处于相同的噪声格。每层仅在跨格时重算两端，
+// 保留采样点数，依赖固定序号的分叉和落点不受画质影响。
+function titanArcPath(camera) {
+  const cells=new Int32Array(6), ends=new Float64Array(36);
+  const weights=Array.from({length:6},(_,k)=>1.95*Math.pow(.569,k));
+  const sat=x=>Math.min(1,Math.max(0,x)),ease=x=>x*x*(3-2*x);
+  const noise=x=>{const y=Math.sin(15.475*x+23.213)*43847.54231;return y-Math.floor(y)};
+  return function path(j,steps,amp,phase,curve,grow=1){
+    const points=[],layers=6-camera.userData.fxTier;
+    cells.fill(-1);
+    for(let i=0;i<=steps;i++){
+      const u=i/steps*grow,p=curve(u);
+      const a=amp*Math.min(1,ease(sat(u/.13))*ease(sat((1-u)/.13))+.035);
+      let dx=0,dy=0,dz=0;
+      for(let k=0;k<layers;k++){
+        const x=u*(3<<k),cell=Math.floor(x),z=x-cell,b=k*6;
+        if(cells[k]!==cell){
+          cells[k]=cell;
+          const seed=j*18.735+k*191.112+cell*1.667,wobble=phase*(.8+k*.38);
+          for(let c=0;c<3;c++){
+            const o=c===0?8:c===1?32:83;
+            const left=noise(seed+o)+.162*Math.sin(wobble+seed*13+o);
+            const right=noise(seed+o+1.667)+.162*Math.sin(wobble+seed*13+o+21.671);
+            ends[b+c]=left-.5;
+            ends[b+c+3]=right-left;
+          }
+        }
+        dx+=weights[k]*(ends[b]+ends[b+3]*z);
+        dy+=weights[k]*(ends[b+1]+ends[b+4]*z);
+        dz+=weights[k]*(ends[b+2]+ends[b+5]*z);
+      }
+      p.x+=a*dx*.75;p.y+=a*dy;p.z+=a*dz*.69;points.push(p);
+    }
+    return points;
+  };
 }
