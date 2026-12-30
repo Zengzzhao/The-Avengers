@@ -14,30 +14,7 @@ window.makeSix=function(T,scene,skin){
  const colors=[[.57,.125,1],[.052,.46,1],[1,.062,.096],[1,.74,.112],[.052,1,.56],[1,.32,.046]],warm=[1,.82,.52],ice=[.65,.84,1];
  const {begin,finish,line,dot}=makeStreams(T,scene);
  const bits=Array.from({length:1200},(_,i)=>[hash(i),hash(i+2000),hash(i+4000),hash(i+6000),hash(i+8000),hash(i+10000)]);
- const pulse={value:new T.Color()},clock={value:0},load={value:0},kick={value:0};
- // Bind-space currents on the original metal and inlaid grooves. Keep the model's existing channels.
- for(const mat of [].concat(skin.material)){
-  const key=mat.customProgramCacheKey(),before=mat.onBeforeCompile;
-  mat.customProgramCacheKey=()=>key+'-six-light';
-  mat.onBeforeCompile=function(shader,...arg){
-   before.call(this,shader,...arg);
-   Object.assign(shader.uniforms,{sixTint:pulse,sixClock:clock,sixEnergy:load,sixShock:kick});
-   shader.fragmentShader='uniform vec3 sixTint;uniform float sixClock,sixEnergy,sixShock;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-    if(sixEnergy>.001&&titan_bodyRest.x>80.){
-     vec3 p=titan_bodyRest*.001;
-     float cuff=smoothstep(.178,.273,p.x)*(1.-smoothstep(.71,.929,p.y))*smoothstep(.408,.51,p.y);
-     float shoulder=smoothstep(.11,.205,p.x)*smoothstep(.726,.846,p.y)*(1.-smoothstep(.9,1.01,p.y));
-     float phi=atan(p.x-.28,p.z-.054);
-     float seam=abs(sin(phi*2.66+p.y*42.+sin(p.z*63.+p.y*20.)*.47));
-     float crest=fract(3.92*p.y+sixClock*(.83-2.52*sixShock)+.072*sin(phi*3.));
-     float wave=exp(-pow(abs(crest-.5)*9.,2.));
-     float rim=pow(1.-clamp(abs(dot(normalize(vViewPosition),normal)),0.,1.),2.5);
-     float gold=smoothstep(.15,.64,metalnessFactor);
-     outgoingLight+=sixEnergy*sixTint*(cuff+.65*shoulder)*(.37*rim+.035+wave*(.036+.19*gold+1.19*exp(-12.*seam)));
-    }
-    #include <opaque_fragment>`);
-  };mat.needsUpdate=true;
- }
+ const {pulse,clock,load,kick}=rig.six;
  function conduit(s,id,weight,multi){
   const {t,elbow,palm,rocks,norm,hand,hub,field,take,shock}=s,co=colors[id],origin=rocks[id];
   const normal=norm[id],front=hand.clone().sub(elbow).normalize();
@@ -238,7 +215,7 @@ window.makeRefraction = function makeRefraction(T, scene) {
   root.add(blue,red); scene.add(root); root.visible=false;
   let seed=135791;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-  const map=new T.DataTexture(Uint8Array.from({length:65536},()=>rand()*256),256,256,T.RedFormat);
+  const map=new T.DataTexture(titanNoiseBytes(65536,rand),256,256,T.RedFormat);
   map.wrapS=map.wrapT=T.RepeatWrapping;
   map.minFilter=map.magFilter=T.LinearFilter; map.needsUpdate=true;
   const uni={seconds:{value:0},weight:{value:0},grain:{value:map},fracture:{value:0}};
@@ -863,7 +840,8 @@ global.makeSpirit = function(T,scene) {
     soul.visible=!seeing;lens.visible=false;
     if(seeing)eye(t,u,e);else apparition(t,u,e);
     rg.setDrawRange(0,ri);pg.setDrawRange(0,pn/4*6);
-    for(const a of [edge,velocity,ink,indexR,pp,ps])a.needsUpdate=true;
+    for(const a of [edge,velocity,ink])titanUpload(a,rn);
+    titanUpload(indexR,ri);titanUpload(pp,pn);titanUpload(ps,pn);
   }
   return {update,dispose(){scene.remove(group);for(const m of group.children){m.geometry.dispose();m.material.dispose()}}};
 };
@@ -881,14 +859,39 @@ function clear(){
    scene.removeFromParent();
  }
 }
-return {clear,update(move,player){
- const id=move.phase===3?[1,1,1,2,2,2,3,3,4,5][move.index]:0;
+const groups=[1,1,1,2,2,2,3,3,4,5];
+// 构造器只操作独立采样骨架和未挂载的节点。中断、跳帧时可同步完成余下步骤。
+function step(id){
  if(!sets.has(id)){
    const scene=new THREE.Group();
    scene.visible=false;
    const build=[titanGemCast,titanRing,titanEye,titanWard,titanMoon,titanSnap][id];
-   sets.set(id,{scene,draw:build(THREE,scene,camera,rig,makeStreams,window)});
+   sets.set(id,{scene,builder:build(THREE,scene,camera,rig,makeStreams,window)});
  }
+ const entry=sets.get(id);
+ if(!entry.draw){
+   const result=entry.builder.next();
+   if(result.done){entry.draw=result.value;entry.builder=null}
+ }
+ return entry;
+}
+function* prepare(){
+ titanStreet.prepare();
+ // 宝石穿插在首招与第二招之间。第一组的三个场景各自延迟挂载。
+ for(const [id,index] of [[1,0],[0,0],[1,1],[1,2],[2,3],[3,6],[4,8],[5,9]]){
+   yield {index};
+   let entry;
+   do{
+     entry=step(id);
+     yield {index,root:entry.scene};
+   }while(!entry.draw);
+   if(id===1)yield {index,root:entry.draw.prepare(index+1)};
+ }
+}
+return {clear,prepare,update(move,player){
+ const id=move.phase===3?groups[move.index]:0;
+ let entry=step(id);
+ while(!entry.draw)entry=step(id);
  for(const [i,v] of sets){
    if(i!==id&&v.scene.visible){
      v.scene.userData.endCast?.();
@@ -900,9 +903,37 @@ return {clear,update(move,player){
    }
    v.scene.visible=i===id;
  }
- const s=sets.get(id).draw(move,player);
+ const s=entry.draw(move,player);
  if(!s){clear();return {}}
  six.update({...s,take:{...s.take,i:s.index},linked:s.linked&&!s.hidden,shock:s.shock||0});
  return {attack:s.attack,charge:s.energy,gems:s.gems,life:1-(s.transit||0),hit:s.hit,weak:s.weak,dim:s.dim,hidden:s.hidden};
 }};
+}
+
+function titanSixSurface(T,skin){
+ const pulse={value:new T.Color()},clock={value:0},load={value:0},kick={value:0};
+ // Bind-space currents on the original metal and inlaid grooves. Keep the model's existing channels.
+ for(const mat of [].concat(skin.material)){
+  const key=mat.customProgramCacheKey(),before=mat.onBeforeCompile;
+  mat.customProgramCacheKey=()=>key+'-six-light';
+  mat.onBeforeCompile=function(shader,...arg){
+   before.call(this,shader,...arg);
+   Object.assign(shader.uniforms,{sixTint:pulse,sixClock:clock,sixEnergy:load,sixShock:kick});
+   shader.fragmentShader='uniform vec3 sixTint;uniform float sixClock,sixEnergy,sixShock;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    if(sixEnergy>.001&&titan_bodyRest.x>80.){
+     vec3 p=titan_bodyRest*.001;
+     float cuff=smoothstep(.178,.273,p.x)*(1.-smoothstep(.71,.929,p.y))*smoothstep(.408,.51,p.y);
+     float shoulder=smoothstep(.11,.205,p.x)*smoothstep(.726,.846,p.y)*(1.-smoothstep(.9,1.01,p.y));
+     float phi=atan(p.x-.28,p.z-.054);
+     float seam=abs(sin(phi*2.66+p.y*42.+sin(p.z*63.+p.y*20.)*.47));
+     float crest=fract(3.92*p.y+sixClock*(.83-2.52*sixShock)+.072*sin(phi*3.));
+     float wave=exp(-pow(abs(crest-.5)*9.,2.));
+     float rim=pow(1.-clamp(abs(dot(normalize(vViewPosition),normal)),0.,1.),2.5);
+     float gold=smoothstep(.15,.64,metalnessFactor);
+     outgoingLight+=sixEnergy*sixTint*(cuff+.65*shoulder)*(.37*rim+.035+wave*(.036+.19*gold+1.19*exp(-12.*seam)));
+    }
+    #include <opaque_fragment>`);
+  };mat.needsUpdate=true;
+ }
+ return {pulse,clock,load,kick};
 }

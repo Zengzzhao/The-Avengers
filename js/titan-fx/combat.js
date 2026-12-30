@@ -49,10 +49,13 @@ function createTitanFX(T,scene,camera,actor,hero) {
   const group=new T.Group();
   group.name='Titan | combat FX';
   scene.add(group);
+  // 手套、六石和穿门共用进场时已编译的角色材质。战斗中只切换 uniform。
+  const glove=titanDualSurface(body.material),six=titanSixSurface(T,body);
   const common=createTitanCommon(T,actor);
   function stage(n) {
     if(!stages.has(n)) {
       const rig=titanSampler(T,actor),world=new T.Group();
+      Object.assign(rig,{glove,six,seam:common.seam});
       world.visible=false;
       const materials=n===3?base:base.map(m=>m.clone());
       sword.forEach((o,i)=>o.material=materials[i]);
@@ -61,6 +64,42 @@ function createTitanFX(T,scene,camera,actor,hero) {
       stages.set(n,{rig,world,fx,materials,anchor:rig.model.getObjectByName('Hips')});
     }
     return stages.get(n);
+  }
+  // 一次只构造一个部件。觉醒期间先准备首招，之后至多提前一招。
+  // prepare 不执行招式、不挂载场景，也不推进实战角色的动画。
+  function* prepareParts(n,fx){
+    if(n===3){
+      yield {root:bodyFX.prepareSpectrum()};
+      yield {root:bodyFX.prepareField()};
+      yield* common.prepareFold();
+    }
+    for(const part of fx.prepare()){
+      yield part;
+      if(n===2&&part.index===6)yield* common.prepareGuard();
+    }
+  }
+  function prepare(n,sequence,warm){
+    if(n<2)return;
+    let entry=stages.get(n);
+    if(!entry){
+      const saved=sword.map(o=>o.material);
+      try{entry=stage(n)}
+      finally{sword.forEach((o,i)=>o.material=saved[i])}
+    }
+    if(!entry.builder){
+      entry.builder=prepareParts(n,entry.fx);
+      entry.next=0;
+      if(n===2)for(const [i,o] of sword.entries())warm?.(new T.Mesh(o.geometry,entry.materials[i]),1);
+      warm?.(entry.world);
+      return;
+    }
+    if(sequence<entry.next)return;
+    const {done,value}=entry.builder.next();
+    if(done)entry.next=Infinity;
+    else{
+      if(value.index!=null)entry.next=value.index;
+      if(value.root)warm?.(value.root);
+    }
   }
   function hide(){
     common.clear();
@@ -153,7 +192,7 @@ function createTitanFX(T,scene,camera,actor,hero) {
     }
     return previews;
   }
-  return {update,hide,group,openingBlade,contact:bodyFX.contact,fade:bodyFX.fade};
+  return {update,hide,group,prepare,openingBlade,contact:bodyFX.contact,fade:bodyFX.fade};
 }
 
 // 同一条电弧的相邻点通常处于相同的噪声格。每层仅在跨格时重算两端，

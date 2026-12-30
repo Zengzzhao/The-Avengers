@@ -292,5 +292,6 @@ function createTitanArena({T,scene,camera,hero,atmosphere,audio,glowMap,paving,c
     cleared=charged=false;
   }
   return {start,frame,finish,reset,radius,ceiling,contains,constrain,animate,strike,
+    warmSkill:atmosphere.warmSkill,
     warm:atmosphere.warmArena&&((...actors)=>atmosphere.warmArena(stage,actors))};
 }

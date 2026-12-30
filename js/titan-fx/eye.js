@@ -1,5 +1,5 @@
 // Titan Clean 02 / JonnyMANSON, CC BY 4.0. Adapted for live play. See README.md.
-function titanEye(THREE,scene,camera,{model:rig,skin,sample},makeStreams,shared){
+function* titanEye(THREE,scene,camera,{model:rig,skin,sample},makeStreams,shared){
 const window={...shared};
 // 60 Hz source timeline. Eye prediction uses two target paths on one source action.
 (function(root){
@@ -920,8 +920,12 @@ window.makeRewind=function(T,scene,skin){
  return {update};
 };
 
-sample('P3_06_Rewind',400);
-const skills=[window.makeEye,window.makeSoul,window.makeRewind].map(fn=>fn(THREE,scene,skin));
+const skills=[];
+for(const build of [window.makeEye,window.makeSoul,window.makeRewind]){
+ if(build===window.makeRewind)sample('P3_06_Rewind',400);
+ skills.push(build(THREE,scene,skin));
+ yield;
+}
 return (move,player)=>{
  const {clip,frame}=move;
 

@@ -1,5 +1,5 @@
 // Titan Clean 02 / JonnyMANSON, CC BY 4.0. Adapted for live play. See README.md.
-function titanWard(THREE,scene,camera,{model:rig,skin,sample},makeStreams,shared){
+function* titanWard(THREE,scene,camera,{model:rig,skin,sample},makeStreams,shared){
 const window={...shared};
 // All frame numbers are zero-based in the original 60 Hz animation.
 (function(root){
@@ -155,7 +155,7 @@ root.makeWard=function(T,scene){
  const curve=(n,fn)=>Array.from({length:n+1},(_,i)=>fn(i/n));
  const blue=[.032,.294,1],ice=[.29,.84,1],white=[.931,.965,1],violet=[.57,.067,1],lilac=[.877,.586,1],hot=[1,.265,.055];
  let seed=735971;const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
- const noise=new T.DataTexture(Uint8Array.from({length:65536},()=>rand()*256),256,256,T.RedFormat);
+ const noise=new T.DataTexture(titanNoiseBytes(65536,rand),256,256,T.RedFormat);
  noise.wrapS=noise.wrapT=T.RepeatWrapping;noise.minFilter=noise.magFilter=T.LinearFilter;noise.needsUpdate=true;
  const rng=Array.from({length:860},()=>Array.from({length:7},rand));
  const u=value=>({value});
@@ -1199,7 +1199,11 @@ root.makeWard=function(T,scene){
   return {update};
  };
 })();
-const skills=[window.makeWard,window.makeTrace].map(fn=>fn(THREE,scene,skin));
+const skills=[];
+for(const build of [window.makeWard,window.makeTrace]){
+ skills.push(build(THREE,scene,skin));
+ yield;
+}
 return (move,player)=>{
  const {clip,frame}=move;
 

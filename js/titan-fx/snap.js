@@ -1,5 +1,5 @@
 // Titan Clean 02 / JonnyMANSON, CC BY 4.0. Adapted for live play. See README.md.
-function titanSnap(THREE,scene,camera,{model:rig,skin,sample},makeStreams,shared){
+function* titanSnap(THREE,scene,camera,{model:rig,skin,sample},makeStreams,shared){
 const window={...shared};
 // Clocks use 60 simulation ticks per second. Resolve contacts before each deadline.
 (function(root){
@@ -88,7 +88,7 @@ window.makeSky=(T,scene)=>{
  const sat=n=>min(1,max(0,n)),smooth=(a,b,x)=>{let r=sat((x-a)/(b-a));return r*r*(3-2*r)};
  let seed=1245477;
  const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
- const N=256,grain=new T.DataTexture(Uint8Array.from({length:N*N},()=>rnd()*256),N,N,T.RedFormat);
+ const N=256,grain=new T.DataTexture(titanNoiseBytes(N*N,rnd),N,N,T.RedFormat);
  grain.wrapS=grain.wrapT=T.RepeatWrapping;grain.minFilter=grain.magFilter=T.LinearFilter;grain.needsUpdate=true;
  const group=new T.Group();group.name='宇宙寂灭 · 星蚀与六条星轨';scene.add(group);
  const u=value=>({value}),U={clock:u(0),glory:u(0),radius:u(0),wash:u(0),night:u(1),burst:u(0),
@@ -494,7 +494,11 @@ window.makeNova=function(T,scene){
  }
  return {update};
 };
-const skills=[window.makeSky,window.makeNova].map(fn=>fn(THREE,scene,skin));
+const skills=[];
+for(const build of [window.makeSky,window.makeNova]){
+ skills.push(build(THREE,scene,skin));
+ yield;
+}
 return (move,player)=>{
  const {clip,frame}=move;
 

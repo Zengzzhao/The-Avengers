@@ -1,4 +1,17 @@
 // Titan Clean 02 / JonnyMANSON, CC BY 4.0. Adapted for live play. See README.md.
+// 保持原始随机序列，避免 Uint8Array.from 为每个纹理样本调用迭代器。
+function titanNoiseBytes(size,random){
+ const data=new Uint8Array(size);
+ for(let i=0;i<size;i++)data[i]=random()*256;
+ return data;
+}
+// r170 在更新范围为空时会重传整个数组。没有实例时保留原缓冲。
+function titanUpload(attribute,count){
+ if(!count)return;
+ attribute.clearUpdateRanges();
+ attribute.addUpdateRange(0,count*attribute.itemSize);
+ attribute.needsUpdate=true;
+}
 function titanStreams(T,scene){
  const common={transparent:true,depthTest:true,depthWrite:false,toneMapped:false,blending:T.AdditiveBlending};
  const ribbonGeo=new T.BufferGeometry(),starGeo=new T.BufferGeometry();
@@ -75,10 +88,10 @@ function titanStreams(T,scene){
  function finish(){
   for(const [g,num] of [[ribbonGeo,count],[starGeo,dots]]){
     for(const a of Object.values(g.attributes)){
-      a.clearUpdateRanges();if(num)a.addUpdateRange(0,num*a.itemSize);a.needsUpdate=true
+      titanUpload(a,num);
     }
   }
-  idx.clearUpdateRanges();if(j)idx.addUpdateRange(0,j);idx.needsUpdate=true;
+  titanUpload(idx,j);
   ribbonGeo.setDrawRange(0,j);starGeo.setDrawRange(0,dots);
   ribbon.visible=j>0;points.visible=dots>0;
  }
@@ -227,15 +240,11 @@ function makeMotionConductor(T, rig) {
 function createTitanCommon(T,actor){
  const {root,body}=actor,makeStreams=titanStreams,window={makeStreams};
 
-// A cut on skinned world coordinates, a refracting pocket and a separate subframe particle stream.
-window.makeGateway=(T,scene,rig,skin)=>{
- 'use strict';
- const V=(...p)=>new T.Vector3(...p),U=value=>({value}),{sin,cos,exp,PI,max,min,abs,sqrt}=Math,TAU=PI*2;
- const sat=x=>max(0,min(1,x)),S=(a,b,x)=>{let k=sat((x-a)/(b-a));return k*k*(3-2*k)},B=(x,w)=>exp(-((x/w)**2));
- const noise=j=>{const k=sin(78.13*j+4.47)*53845.13;return k-Math.floor(k)};
- const cut={gx:U(V()),sweep:U(0),phase:U(0),wake:U(0),rim:U(0),when:U(0)};
+ const U=value=>({value});
+ const seam=new T.Vector4(0,0,0,1);
+ const cut={seamPlane:U(seam),gx:U(new T.Vector3()),sweep:U(0),phase:U(0),wake:U(0),rim:U(0),when:U(0)};
  const used=new Set();
- rig.traverse(o=>{
+ root.traverse(o=>{
   if(!o.isSkinnedMesh)return;
   for(const m of [].concat(o.material)){
    if(used.has(m))continue;
@@ -245,7 +254,7 @@ window.makeGateway=(T,scene,rig,skin)=>{
    m.onBeforeCompile=function(sh,...args){
     base.call(this,sh,...args);
     Object.assign(sh.uniforms,cut);
-    sh.vertexShader='varying vec3 foldVertex;uniform vec3 gx;uniform float sweep,phase,wake,rim,when;\n'+sh.vertexShader.replace('#include <project_vertex>',`
+    sh.vertexShader='varying float seamDist;uniform vec4 seamPlane;varying vec3 foldVertex;uniform vec3 gx;uniform float sweep,phase,wake,rim,when;\n'+sh.vertexShader.replace('#include <project_vertex>',`
      vec3 wld=transformed-gx;
      float clockD=(dot(vec3(.45,.45,.55),wld)-sweep)*phase;
      float pull=exp(-abs(clockD)*17.)*abs(phase)*rim;
@@ -253,10 +262,12 @@ window.makeGateway=(T,scene,rig,skin)=>{
 
      foldVertex=wld;
      #include <project_vertex>
-     gl_Position+=projectionMatrix*modelViewMatrix*vec4(pull*flow,0.);
+     seamDist=dot(seamPlane,modelMatrix*vec4(transformed,1.));
+     if(phase!=0.)gl_Position+=projectionMatrix*modelViewMatrix*vec4(pull*flow,0.);
     `);
-    sh.fragmentShader='varying vec3 foldVertex;uniform float sweep,phase,wake,rim,when;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',`
+    sh.fragmentShader='varying float seamDist;varying vec3 foldVertex;uniform float sweep,phase,wake,rim,when;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',`
      #include <clipping_planes_fragment>
+     if(seamDist<0.)discard;
      float dq=(dot(vec3(.45,.45,.55),foldVertex)-sweep)*phase;
      if(dq<0.){vec3 fp=fract(floor(foldVertex*738.)*.1031);fp+=dot(fp,fp.yzx+33.33);float holes=fract((fp.x+fp.y)*fp.z);float relic=(1.-smoothstep(.04,.38,-dq))*wake*(.93+.16*sin(foldVertex.y*274.+when*24.)); if(holes>relic*.69)discard;}
     `).replace('#include <opaque_fragment>',`
@@ -266,11 +277,20 @@ window.makeGateway=(T,scene,rig,skin)=>{
       if(dq<0.){float ray=pow(1.-abs(dot(normalize(vViewPosition),normal)),2.);outgoingLight=outgoingLight*.39+vec3(.014,.55,2.44)*(.16+ray*.55+.09*wave);dq=abs(dq);} outgoingLight+=rim*(vec3(.006,.108,.57)*exp(-dq*31.)*(1.+.39*wave)
        +flutter*(vec3(.038,.72,4.9)*exp(-dq*87.)+vec3(2.,5.,7.)*exp(-dq*258.)));
      }
-     #include <opaque_fragment>`);
+     #include <opaque_fragment>`).replace('#include <colorspace_fragment>',`
+     #include <colorspace_fragment>
+     if(seamDist<.5)gl_FragColor.rgb+=vec3(.037,.51,1.)*exp(-seamDist*44.)+vec3(.46,.79,1.)*exp(-seamDist*161.);
+     `);
    };
    m.needsUpdate=true;
   }
  });
+// A cut on skinned world coordinates, a refracting pocket and a separate subframe particle stream.
+window.makeGateway=(T,scene,skin)=>{
+ 'use strict';
+ const V=(...p)=>new T.Vector3(...p),U=value=>({value}),{sin,cos,exp,PI,max,min,abs,sqrt}=Math,TAU=PI*2;
+ const sat=x=>max(0,min(1,x)),S=(a,b,x)=>{let k=sat((x-a)/(b-a));return k*k*(3-2*k)},B=(x,w)=>exp(-((x/w)**2));
+ const noise=j=>{const k=sin(78.13*j+4.47)*53845.13;return k-Math.floor(k)};
  const blue=[.028,.36,1.],azure=[.06,.66,1.],glint=[.54,.94,1],white=[.9,.98,1],amber=[1,.47,.115];
  const stream=makeStreams(T,scene),{begin,line,dot,finish}=stream;
  const u={clk:U(0),strength:U(0),iris:U(0),stroke:U(0),signV:U(0),flare:U(0),screenRGB:U(null),live:U(0),px:U(new T.Vector2(1,1)),abort:U(0),flash:U(0),echo:U(0)};
@@ -1644,7 +1664,7 @@ window.makeRounds = function (T, scene) {
    const back=clip.name.startsWith('F13_Fold_In');
    fold.visible=(!move&&gem?.id===0)||(!move&&back&&time<clip.duration);
    if(fold.visible){
-     gateway??=window.makeGateway(T,fold,root,body);
+     gateway??=window.makeGateway(T,fold,body);
      debris??=window.makeDebris(T,fold);
      const n=back?time/clip.duration*90:(1-gem.left/gem.duration)*90;
      const ramp=(a,b,c,d)=>smooth(a,b,n)*(1-smooth(c,d,n));
@@ -1669,5 +1689,19 @@ window.makeRounds = function (T, scene) {
      toHit:age,hand:local('HandL'),rocks:[titanRead(body,670879,new T.Vector3()),titanRead(body,691502,new T.Vector3())]};
    shield.update(s);rounds.update(s);fracture.update(s);
  }
- return {update,clear};
+ function* prepareFold(){
+   gateway??=window.makeGateway(T,fold,body);
+   yield {root:fold};
+   debris??=window.makeDebris(T,fold);
+   yield {root:fold};
+ }
+ function* prepareGuard(){
+   shield??=window.makeShield(T,guard);
+   yield {root:guard};
+   rounds??=window.makeRounds(T,guard);
+   yield {root:guard};
+   fracture??=window.makeFracture(T,guard);
+   yield {root:guard};
+ }
+ return {update,clear,seam,prepareFold,prepareGuard};
 }

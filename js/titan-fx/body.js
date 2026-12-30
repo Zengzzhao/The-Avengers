@@ -1707,7 +1707,8 @@ function makeTransfer(T,skin){
      }
    }
    if(!count)return;
-   for(const a of [pos,dir,ink,uv,index])a.needsUpdate=true;
+   for(const a of [pos,dir,ink,uv])titanUpload(a,n);
+   titanUpload(index,count);
    geo.setDrawRange(0,count);fx.visible=true;fx.updateMatrixWorld(true);
  },dispose(){skin.remove(fx);geo.dispose();mat.dispose()}};
 }
@@ -1880,6 +1881,8 @@ function attach(T,root,options={}){
  const mantle=options.mesh||options.mantle===false?null:makeMantle(T,mesh);
  let arc=null,halo=null,field=null,spectrum=null,transfer=null,dust=null,latest=null;
  const api={mesh,get current(){return latest},
+   prepareSpectrum(){spectrum??=makeSpectrum(T,mesh);return spectrum?.root},
+   prepareField(){field??=makeField(T,mesh);return field?.root},
    contact(p,color,strength){
      u.titan_contact.value.set(p.x,p.y,p.z,strength);
      u.titan_impactColor.value.set(color);

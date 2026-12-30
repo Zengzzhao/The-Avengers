@@ -613,6 +613,7 @@ function createFinale({T,scene,camera,reflection,enemies,chest,hero,damage,curb,
   function paint(tier=0){
     if(!enemy||!camera||state==='idle'||state==='waiting')return;
     visuals??=createTitanFX(T,scene,camera,model,hero);
+    if(state==='duel')visuals.prepare(phase,sequence+(moveSkill&&!moveSkill.transition?1:0),arena?.warmSkill);
     return visuals.update(phase,moveSkill,skill,tier);
   }
   return {paint,preload,begin,defeat,

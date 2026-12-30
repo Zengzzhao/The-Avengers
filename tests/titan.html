@@ -49,7 +49,11 @@ async function test(){
     hits.reset();
   }
   const camera=new T.PerspectiveCamera(60,16/9,.09,1550);
-  const painted=new Set();
+  const painted=new Set(),prepared=new Set();
+  let bodyProgram,batched=false;
+  const attribute=new T.BufferAttribute(new Float32Array(256),4);
+  titanUpload(attribute,12);titanUpload(attribute,3);titanUpload(attribute,0);
+  assert(attribute.version===2&&attribute.updateRanges.length===1&&attribute.updateRanges[0].count===12,'动态缓冲未按有效长度更新');
   const profile=new URLSearchParams(location.search).get('tier');
   const fixed=profile!==null&&/^[0-3]$/.test(profile);
   const times=new Map();
@@ -58,7 +62,11 @@ async function test(){
   const arena=createTitanArena({
     T,scene,hero,camera,glowMap:null,paving:new T.Texture(),audio:{play:noop},reducedMotion:{matches:false},
     buildings:[{x:24,z:24,bounds:[{height:30}]}],
-    atmosphere:{async warmArena(stage,[actorGroup,,blade]){
+    atmosphere:{warmSkill(root){
+      assert(root.isObject3D,'预热对象类型错误');
+      if(active?.transition)prepared.add(active.phase);
+    },async warmArena(stage,[actorGroup,,blade]){
+      bodyProgram=actor.body.material.customProgramCacheKey();
       warmCount++;
       warmHidden=!stage.parent&&!actorGroup.parent&&blade.children.length>0;
       await Promise.resolve();
@@ -147,7 +155,16 @@ async function test(){
         }
         const group=scene.getObjectByName('Titan | combat FX');
         assert(group.children.length<=1,'退场技能仍参与矩阵更新');
-        group.traverseVisible(o=>{check(o.position);check(o.scale);check(o.quaternion)});
+        assert(actor.body.material.customProgramCacheKey()===bodyProgram,'实战中切换了灭霸身体着色器');
+        group.traverseVisible(o=>{
+          check(o.position);check(o.scale);check(o.quaternion);
+          if(!o.isInstancedMesh)return;
+          assert(o.count<=o.instanceMatrix.count,'实例缓冲溢出');
+          const color=o.geometry.attributes.color;
+          if(!color?.isInstancedBufferAttribute||color.itemSize!==4||!o.count)return;
+          batched=true;
+          assert(color.updateRanges[0]?.count===4*o.count&&o.instanceMatrix.updateRanges[0]?.count===16*o.count,'光束批次长度不符');
+        });
       }
       if(i%5===0){
         duel.hud();
@@ -167,6 +184,7 @@ async function test(){
       assert(y>=-1e-5&&y<=6.41&&(boss.air||Math.abs(y)<1e-5),'灭霸悬空 '+y);
       if(y>.5)jumped=true;
     }
+    assert(prepared.has(2)&&prepared.has(3)&&batched,'觉醒预热或光束合批未执行');
     assert(warmHidden&&warmCount===1,'首次预热或重开复用失败');
     const baked=v().fromBufferAttribute(actor.echo.attributes.position,64203);
     assert(baked.distanceTo(idlePoint)<.0001,'幻象烘焙混入实战姿势');
@@ -207,7 +225,7 @@ async function test(){
   assert(resumed===1&&cleared===1&&enemies.length===1&&duel.flightLimit===0&&!duel.entering,'直达失败');
   duel.reset();
   assert(scene.children.length===2,'直达后清场失败');
-  output.textContent='通过 · 粒子复用、无提前露出、直达、边界、攻击范围 · 5 秒登场、三阶段限高、灭霸落地、地面与空中各 29 招及特效、2 次觉醒、6 种宝石、响指释放与打断、复活、胜利和重开';
+  output.textContent='通过 · 觉醒预热、光束合批、角色着色器复用、粒子复用、无提前露出、直达、边界、攻击范围 · 5 秒登场、三阶段限高、灭霸落地、地面与空中各 29 招及特效、2 次觉醒、6 种宝石、响指释放与打断、复活、胜利和重开';
   if(fixed){
     output.textContent+='\n特效负载档位 '+profile+' · 仅统计 JS 特效更新耗时，不含 GPU 渲染\n招式\t样本数\t首次 (ms)\tP95 (ms)\t最高 (ms)';
     for(const [name,values] of times){

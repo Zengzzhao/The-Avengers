@@ -796,6 +796,70 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       program.getAttributes?.();
     }
   }
+  // 只登记已构造的技能部件。每个材质、噪声图和大型顶点缓冲只排一次队。
+  const queued=new WeakSet(),jobs=[],linking=[];
+  const bufferProbe=new T.Mesh(undefined,new T.MeshBasicMaterial({visible:false}));
+  bufferProbe.frustumCulled=false;
+  function warmSkill(root,layer=0){
+    root.traverse(o=>{
+      const m=o.material,g=o.geometry;
+      if(!m||!g||Array.isArray(m)||queued.has(m))return;
+      queued.add(m);
+      if(m.transparent&&m.side===T.DoubleSide&&m.blending===T.AdditiveBlending)m.forceSinglePass=true;
+      if(layer||o.isInstancedMesh||m.isShaderMaterial||m.isMeshStandardMaterial||m.onBeforeCompile!==T.Material.prototype.onBeforeCompile){
+        jobs.push({object:o,layer});
+      }
+      if(m.map?.isCanvasTexture&&!queued.has(m.map)){
+        queued.add(m.map);
+        jobs.push({map:m.map});
+      }
+      for(const u of Object.values(m.uniforms||{})){
+        const map=u.value;
+        if(!map?.isTexture||!map.image||!map.version||map.isRenderTargetTexture||queued.has(map))continue;
+        queued.add(map);
+        jobs.push({map});
+      }
+      if(!o.isSkinnedMesh&&!queued.has(g)&&g.attributes.position?.count>=12000){
+        queued.add(g);
+        jobs.push({geometry:g});
+      }
+    });
+  }
+  function pumpSkills(){
+    if(!jobs.length&&!linking.length)return;
+    const start=performance.now(),saved=renderer.getRenderTarget(),mask=camera.layers.mask,clear=renderer.autoClear;
+    try{
+      // r170 在首次绘制时才查询变量位置。并行链接完成后每帧最多解析一个新程序。
+      const program=linking[0];
+      if(program?.isReady()){
+        linking.shift();
+        program.getUniforms();
+        program.getAttributes();
+      }
+      for(let i=0;i<3&&jobs.length&&performance.now()-start<1;i++){
+        const {object,layer,map,geometry}=jobs.shift();
+        if(map){renderer.initTexture(map);break}
+        if(geometry){
+          // r170 在检查材质可见性前上传属性。关闭清屏，保持原有绘制范围和缓冲内容。
+          renderer.setRenderTarget(mainRT);
+          camera.layers.set(0);
+          renderer.autoClear=false;
+          bufferProbe.geometry=geometry;
+          renderer.render(bufferProbe,camera);
+          break;
+        }
+        camera.layers.set(layer);
+        renderer.setRenderTarget(layer?null:mainRT);
+        const count=renderer.info.programs.length;
+        renderer.compile(object,camera,scene);
+        for(let j=count;j<renderer.info.programs.length;j++)linking.push(renderer.info.programs[j]);
+      }
+    }finally{
+      renderer.autoClear=clear;
+      renderer.setRenderTarget(saved);
+      camera.layers.mask=mask;
+    }
+  }
   function renderFrame(useBloom,heat,motion,detail,fx,tier=0) {
     const mask=camera.layers.mask, clear=renderer.autoClear;
     const updateMatrices=scene.matrixWorldAutoUpdate, cityVisible=sceneRoot.visible;
@@ -815,6 +879,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
       camera.layers.mask=mask;
       scene.matrixWorldAutoUpdate=updateMatrices;
     }
+    if(targetId==='titan')pumpSkills();
   }
   function drawWorld(useBloom,heat,motion,detail,fx,tier) {
     renderer.setRenderTarget(mainRT);
@@ -890,7 +955,7 @@ function createAtmosphere({ T, renderer, scene, sceneRoot, camera, sun, fill, he
     cyclePreset,
     resize,
     update,
-    renderFrame,warmArena,
+    renderFrame,warmArena,warmSkill,
     isRain: () => targetId === 'rain'
   };
 }

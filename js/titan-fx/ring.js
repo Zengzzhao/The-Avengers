@@ -1,5 +1,5 @@
 // Titan Clean 02 / JonnyMANSON, CC BY 4.0. Adapted for live play. See README.md.
-function titanRing(THREE,scene,camera,{model:rig,skin,sample},makeStreams,shared){
+function* titanRing(THREE,scene,camera,{model:rig,skin,sample,seam},makeStreams,shared){
 const window={...shared};
 (function(root){
  const clips=['P3_01_Ring','P3_01_Ring_Air','P3_01_Ring_Cancel','P3_02_Seam','P3_02_Seam_Side','P3_02_Seam_Shift','P3_02_Seam_Abort','P3_02_Seam_Back','P3_03_Street','P3_03_Street_Air','P3_03_Street_Cancel'];
@@ -478,7 +478,7 @@ window.makeSeam = function(T,scene){
  const {dot,line,begin,finish}=window.makeStreams(T,scene),curve=(n,fn)=>Array.from({length:n+1},(_,j)=>fn(j/n));
  const blue=[.033,.386,1],aqua=[.045,.76,1],edge=[.52,.89,1],white=[.87,.98,1],mint=[.22,1,.76],amber=[1,.443,.105];
  let seed=935709;const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
- const noise=new T.DataTexture(Uint8Array.from({length:65536},()=>rand()*256),256,256,T.RedFormat);
+ const noise=new T.DataTexture(titanNoiseBytes(65536,rand),256,256,T.RedFormat);
  noise.wrapS=noise.wrapT=T.RepeatWrapping;noise.minFilter=noise.magFilter=T.LinearFilter;noise.needsUpdate=true;
  const rng=Array.from({length:760},()=>Array.from({length:7},rand));
  const u=value=>({value}),clock=u(0),flare=u(0),grain=u(noise);
@@ -660,47 +660,19 @@ window.makeSeam = function(T,scene){
  const shard=new T.InstancedMesh(new T.OctahedronGeometry(1,0),crystalMat,chunks);
  shard.frustumCulled=false;shard.renderOrder=11;lane.add(shard);
  const stub=new T.Object3D();
- const clip=new T.Plane(),clipList=[clip];
- const cut=new Map();
- scene.userData.endCast=()=>crop(null,false);
+ // 直接传入世界空间平面，退出或中断时恢复为恒正距离。
+ const clip=new T.Plane();
+ scene.userData.endCast=()=>seam.set(0,0,0,1);
  function crop(s,active,back){
-  // Keep a single plane allocated. Restore any caller-owned clipping when
-  // leaving this branch or disabling skill FX.
-  if(!active){
-    for(const [m,old] of cut){
-     m.clippingPlanes=old.planes;m.onBeforeCompile=old.compile;m.customProgramCacheKey=old.key;m.needsUpdate=true;
-    }
-    cut.clear();
-    return;
-  }
-  const {f,skin}=s;
-  if(!skin)return;
-  for(const m of [].concat(skin.material)){
-    if(!cut.has(m)){
-     const compile=m.onBeforeCompile,key=m.customProgramCacheKey,stamp=key.call(m);
-     cut.set(m,{planes:m.clippingPlanes,compile,key});
-     // Light the exposed silhouette precisely at the moving clip plane.
-     m.onBeforeCompile=function(shader,...args){
-      compile.call(this,shader,...args);
-      const anchor='#include <colorspace_fragment>';
-      shader.fragmentShader=shader.fragmentShader.replace(anchor,anchor+`
-       #if NUM_CLIPPING_PLANES > 0
-        float edgeDistance=abs(dot(vClipPosition,clippingPlanes[0].xyz)-clippingPlanes[0].w);
-        gl_FragColor.rgb+=vec3(.037,.51,1.)*exp(-edgeDistance*44.)+vec3(.46,.79,1.)*exp(-edgeDistance*161.);
-       #endif
-      `);
-     };
-     m.customProgramCacheKey=()=>stamp+'|seam-crossing';
-     m.needsUpdate=true;
-    }
-    m.clippingPlanes=clipList;
-  }
+  if(!active){scene.userData.endCast();return}
+  const {f}=s;
   const enter=f<114,home=enter||back;
   const normal=U.clone().negate();
   normal.y=enter?-.116:.289;
   const p=(home?start:end).clone().setY(1.);
   const q=enter?.014-.347*smooth(101,113,f):(back?-.254:-.325)+1.067*smooth(116,144,f);
   clip.set(normal,q-normal.dot(p)).normalize().applyMatrix4(scene.matrixWorld);
+  seam.set(clip.normal.x,clip.normal.y,clip.normal.z,clip.constant);
  }
  function blocker(){
   const g=new T.Group(),stone=new T.MeshStandardMaterial({color:0x303643,metalness:.26,roughness:.69});
@@ -936,11 +908,6 @@ window.makeStreet=function(T,scene){
     blending:add?T.AdditiveBlending:T.NormalBlending,vertexShader:common+v,fragmentShader:common+f});
   const m=new T.Mesh(g,mat);m.name='P3-03 | '+name;m.renderOrder=order;m.frustumCulled=false;root.add(m);return m;
  }
- // A single masonry mesh with two distinct openings, stone arches, parapets and cornices.
- const bevel=new T.Shape();bevel.moveTo(-2.1,0);bevel.lineTo(-1.43,0);bevel.lineTo(-1.43,.81);
- for(let j=1;j<=36;j++){const q=j*PI/36;bevel.lineTo(-.92-.51*cos(q),.81+.51*sin(q))}
- bevel.lineTo(-.41,0);bevel.lineTo(2.1,0);bevel.lineTo(2.1,2.46);bevel.lineTo(-2.1,2.46);bevel.closePath();
- const aperture=new T.Path();aperture.moveTo(.36,1.16);aperture.lineTo(.36,2.23);aperture.lineTo(1.34,2.23);aperture.lineTo(1.34,1.16);aperture.closePath();bevel.holes.push(aperture);
  // One painted enamel face on each side, with the native BoxGeometry UV orientation.
  const plate=document.createElement('canvas');plate.width=320;plate.height=1280;
  const pen=plate.getContext('2d');
@@ -951,116 +918,9 @@ window.makeStreet=function(T,scene){
    pen.fillText(ch,160,192+294*i-h/2+m.actualBoundingBoxAscent,237);
  }
  U.letters={value:new T.CanvasTexture(plate)};U.letters.value.anisotropy=4;
- const P=[],N=[],K=[],UV=[];
- function merge(g,k){
-  const {position,normal,uv}=g.attributes,nn=g.index?.count||position.count;
-  for(let j=0;j<nn;j++){
-   const l=g.index?g.index.getX(j):j;
-   P.push(position.getX(l),position.getY(l),position.getZ(l));N.push(normal.getX(l),normal.getY(l),normal.getZ(l));K.push(k);UV.push(uv.getX(l),uv.getY(l));
-  }g.dispose();
- }
- // 0 brick, 1 dressed stone, 2 iron, 3 brass, 4 enamel, 5 louver,
- // 6 recessed ember, 7 sill, 8 dark reveal, 9 corrugated door, 10 corner blocks.
- merge(new T.ExtrudeGeometry(bevel,{depth:.312,bevelEnabled:false}).translate(0,0,-.156),0);
- function box(x,y,z,w,h,d,k){merge(new T.BoxGeometry(w,h,d).translate(x,y,z),k)}
- function course(a,b,y,h,n,d,k=1){
-  const w=(b-a)/n;
-  for(let j=0;j<n;j++)box(a+(j+.5)*w,y,0,w-.006,h,d+.006*seed(237+j),k);
- }
- course(-2.1,-1.57,.135,.27,2,.388);
- course(-.27,2.1,.135,.27,8,.388);
- course(-2.13,2.13,2.443,.108,12,.43);
- course(-2.15,2.15,2.495,.045,12,.48,7);
- for(let j=0;j<6;j++){
-   const x=-1.918+j*.768;
-   box(x,2.506,0,.33,.105,.47,1);
-   box(x,2.563,0,.358,.04,.494,7);
-   box(x,2.39,0,.167,.178,.465,1);
-   box(x,2.318,0,.12,.087,.42,1);
- }
- for(const s of [-1,1]){
-  for(let j=0;j<8;j++)box(s*2.093,.158+j*.298,0,.045,.292,.32,j%2===0?10:1);
-  box(s*1.23,2.361,0,1.75,.014,.324,6);
-  // The rows of voussoirs continue through the entire depth of the arch.
-  const x=-.92+s*.58;
-  for(let j=0;j<4;j++)box(x,.10125+j*.2025,0,.14,.197,.386,1);
-  box(x+s*.017,.146,0,.174,.29,.43,1);
-  box(x+s*.008,.297,0,.156,.022,.432,7);
- }
- const count=15;
- for(let j=0;j<count;j++){
-  const keystone=j===7,r=keystone?.713:.664+.006*seed(904+j);
-  const a=j*PI/count+.004,b=(j+1)*PI/count-.004;
-  const profile=new T.Shape();
-  profile.moveTo(-.92-.51*cos(a),.81+.51*sin(a));
-  for(const [q,d] of [[a,r],[b,r],[b,.51],[(a+b)*.5,.51]])profile.lineTo(-.92-d*cos(q),.81+d*sin(q));
-  profile.closePath();
-  const depth=keystone?.44:.393+.014*seed(178+j);
-  merge(new T.ExtrudeGeometry(profile,{depth,bevelEnabled:false}).translate(0,0,-depth/2),1);
- }
- for(const x of [.308,1.392])for(let j=0;j<5;j++)box(x,1.267+.214*j,0,.104,.212,.37,1);
- course(.254,1.446,1.111,.098,6,.41);
- course(.254,1.446,2.284,.108,6,.389);
- // Reversible street dressing. Both scenes use the same drilled openings.
- for(const s of [-1,1]){
-   const slab=(x,y,z,w,h,d,k)=>box(x,y,s*z,w,h,d,k);
-   const cable=(path,r=.011)=>{
-    const pts=path.map(([x,y])=>V(x,y,.188*s));
-    const curve=new T.CurvePath();
-    let prev=pts[0];
-    for(let j=1;j<pts.length-1;j++){
-     const o=pts[j],a=o.clone().lerp(pts[j-1],min(.45,.051/o.distanceTo(pts[j-1]))),
-       b=o.clone().lerp(pts[j+1],min(.45,.051/o.distanceTo(pts[j+1])));
-     curve.add(new T.LineCurve3(prev,a));curve.add(new T.QuadraticBezierCurve3(a,o,b));prev=b;
-    }
-    curve.add(new T.LineCurve3(prev,pts.at(-1)));
-    merge(new T.TubeGeometry(curve,max(10,pts.length*6),r,7,false),2);
-   };
-   for(const n of [0,.037]){
-    cable([[-2.06,2.27+n],[-1.528+n,2.27+n],[-1.528+n,1.505+n],[-.237-n,1.505+n],[-.237-n,2.27+n],[.18,2.27+n]]);
-    cable([[-.41,1.505+n],[-.022+n,1.505+n],[-.022+n,.984+n],[1.47+n,.984+n],[1.47+n,1.18+n],[1.94,1.18+n]]);
-    cable([[1.966,1.27+n],[1.521+n,1.27+n],[1.521+n,2.081-n],[1.839+n,2.081-n],[1.839+n,2.263-n],[2.057,2.263-n]]);
-   }
-   cable([[-.021,1.105],[-.021,.03]],.015);
-   cable([[1.872,2.1],[1.872,1.425],[1.677,1.425],[1.677,1.894]]);
-   for(const [x,y] of [[-1.349,1.485],[-.126,1.426],[1.798,1.749]]){
-    slab(x,y,.198,.131,.175,.081,2);slab(x,y,.244,.111,.146,.015,10);
-    slab(x,y+.04,.254,.053,.021,.01,3);
-   }
-   for(const [x,y] of [[-1.51,1.811],[-.258,1.849],[.002,1.208],[1.54,1.729],[-.02,.42]])slab(x,y,.197,.094,.019,.032,3);
-   for(const [l,r,h,ht,grille] of [[-1.435,-.92,1.717,.442,false],[-.828,-.336,1.717,.442,false],[-.19,.171,1.683,.471,true],[1.533,1.959,.306,.748,true]]){
-    const w=r-l,c=(l+r)/2,m=h+ht/2;
-    slab(c,m,.165,w,ht,.018,8);
-    for(const x of [l,r,c])slab(x,m,.181,.023,ht,.048,2);
-    for(const y of [h,h+ht])slab(c,y,.189,w+.068,.059,.094,1);
-    slab(c,h+.032,.205,w+.087,.014,.105,7);
-    if(grille){
-     for(let j=1;j<8;j++)slab(l+j*w/8,m,.184,.011,ht-.043,.021,2);
-     for(let j=1;j<6;j++)slab(c,h+ht*j/6,.183,w,.012,.015,2);
-    }else for(let j=0;j<12;j++)
-     merge(new T.BoxGeometry(w-.026,.026,.025).rotateX(-s*.51).translate(c,h+.051+j*.031,s*.179),5);
-   }
-   // Rolled shop door beneath the upper aperture.
-   slab(.813,.45,.202,1.108,.9,.033,9);
-   for(const x of [.238,1.389]){
-    slab(x,.45,.214,.055,.90,.066,2);
-    for(const y of [.056,.786])slab(x,y,.225,.069,.084,.081,10);
-   }
-   slab(.813,.911,.207,1.236,.111,.12,2);
-   slab(.813,.967,.224,1.274,.026,.153,7);
-   slab(.813,.859,.21,1.145,.009,.04,6);
-   // Aged enamel placard on two offset brackets, rim stock and brass rivets.
-   const cx=-1.812,cy=1.321,w=.407,h=1.642;
-   for(const x of [cx-.111,cx+.111])slab(x,cy,.193,.039,h+.137,.058,2);
-   slab(cx,cy,.228,w,h,.062,4);
-   for(const side of [-1,1]){
-    slab(cx+side*(w*.5-.009),cy,.263,.021,h,.046,3);
-    slab(cx,cy+side*(h*.5-.009),.26,w+.026,.026,.063,3);
-    for(const y of [cy-.719,cy,cy+.719])merge(new T.SphereGeometry(.013,9,6).translate(cx+side*(w*.5-.009),y,.286*s),7);
-   }
- }
+ const [P,N,K,UV]=titanStreet.take(T);
  const geo=new T.BufferGeometry();
- for(const [name,a,n] of [['position',P,3],['normal',N,3],['kind',K,1],['uv',UV,2]])geo.setAttribute(name,new T.Float32BufferAttribute(a,n));
+ for(const [name,a,n] of [['position',P,3],['normal',N,3],['kind',K,1],['uv',UV,2]])geo.setAttribute(name,new T.BufferAttribute(a,n));
  const wall=piece('老街砖墙 · XHYQ',geo,`
   attribute float kind;varying float code;varying vec3 rest,nrm,wp;varying vec2 detail;
   void main(){
@@ -1586,23 +1446,26 @@ window.makeStreet=(T,scene)=>{
 const skills=[];
 let active;
 scene.userData.endCast=()=>active?.group.userData.endCast?.();
+function prepare(id){
+ if(!skills[id]){
+   const group=new T.Group();
+   const build=[null,window.makeRing,window.makeSeam,window.makeStreet][id];
+   skills[id]={group,main:build(THREE,group,skin),lens:id===3?window.makeRefraction(THREE,group,skin):null};
+ }
+ return skills[id];
+}
 function selectSkill(id){
  if(active&&active===skills[id])return active;
  if(active){
    active.group.userData.endCast?.();
    active.group.removeFromParent();
  }
- if(!skills[id]){
-   const group=new T.Group();
-   const build=[null,window.makeRing,window.makeSeam,window.makeStreet][id];
-   skills[id]={group,main:build(THREE,group,skin),lens:id===3?window.makeRefraction(THREE,group,skin):null};
- }
- active=skills[id];
+ active=prepare(id);
  scene.add(active.group);
  active.group.updateWorldMatrix(true,false);
  return active;
 }
-return (move,player)=>{
+const draw=(move,player)=>{
  const {clip,frame}=move;
 
  const take=takes.find(v=>v.clip===clip);
@@ -1618,4 +1481,154 @@ return (move,player)=>{
  skill.lens?.update({...s,index:2,energy:s.link*.66});
  return s;
 };
+draw.prepare=id=>prepare(id).group;
+return draw;
 }
+
+// 砖墙含数百个零件。只在进入第三阶段时建模，转交顶点数组，画布字牌留在主线程。
+function buildTitanStreet(T){
+ const {PI,sin,cos,min,max}=Math,V=(x,y,z)=>new T.Vector3(x,y,z);
+ const seed=i=>{const x=16348.18345*sin(4.123+i*53.612);return x-Math.floor(x)};
+ // A single masonry mesh with two distinct openings, stone arches, parapets and cornices.
+ const bevel=new T.Shape();bevel.moveTo(-2.1,0);bevel.lineTo(-1.43,0);bevel.lineTo(-1.43,.81);
+ for(let j=1;j<=36;j++){const q=j*PI/36;bevel.lineTo(-.92-.51*cos(q),.81+.51*sin(q))}
+ bevel.lineTo(-.41,0);bevel.lineTo(2.1,0);bevel.lineTo(2.1,2.46);bevel.lineTo(-2.1,2.46);bevel.closePath();
+ const aperture=new T.Path();aperture.moveTo(.36,1.16);aperture.lineTo(.36,2.23);aperture.lineTo(1.34,2.23);aperture.lineTo(1.34,1.16);aperture.closePath();bevel.holes.push(aperture);
+ const P=[],N=[],K=[],UV=[];
+ function merge(g,k){
+  const {position,normal,uv}=g.attributes,nn=g.index?.count||position.count;
+  for(let j=0;j<nn;j++){
+   const l=g.index?g.index.getX(j):j;
+   P.push(position.getX(l),position.getY(l),position.getZ(l));N.push(normal.getX(l),normal.getY(l),normal.getZ(l));K.push(k);UV.push(uv.getX(l),uv.getY(l));
+  }g.dispose();
+ }
+ // 0 brick, 1 dressed stone, 2 iron, 3 brass, 4 enamel, 5 louver,
+ // 6 recessed ember, 7 sill, 8 dark reveal, 9 corrugated door, 10 corner blocks.
+ merge(new T.ExtrudeGeometry(bevel,{depth:.312,bevelEnabled:false}).translate(0,0,-.156),0);
+ function box(x,y,z,w,h,d,k){merge(new T.BoxGeometry(w,h,d).translate(x,y,z),k)}
+ function course(a,b,y,h,n,d,k=1){
+  const w=(b-a)/n;
+  for(let j=0;j<n;j++)box(a+(j+.5)*w,y,0,w-.006,h,d+.006*seed(237+j),k);
+ }
+ course(-2.1,-1.57,.135,.27,2,.388);
+ course(-.27,2.1,.135,.27,8,.388);
+ course(-2.13,2.13,2.443,.108,12,.43);
+ course(-2.15,2.15,2.495,.045,12,.48,7);
+ for(let j=0;j<6;j++){
+   const x=-1.918+j*.768;
+   box(x,2.506,0,.33,.105,.47,1);
+   box(x,2.563,0,.358,.04,.494,7);
+   box(x,2.39,0,.167,.178,.465,1);
+   box(x,2.318,0,.12,.087,.42,1);
+ }
+ for(const s of [-1,1]){
+  for(let j=0;j<8;j++)box(s*2.093,.158+j*.298,0,.045,.292,.32,j%2===0?10:1);
+  box(s*1.23,2.361,0,1.75,.014,.324,6);
+  // The rows of voussoirs continue through the entire depth of the arch.
+  const x=-.92+s*.58;
+  for(let j=0;j<4;j++)box(x,.10125+j*.2025,0,.14,.197,.386,1);
+  box(x+s*.017,.146,0,.174,.29,.43,1);
+  box(x+s*.008,.297,0,.156,.022,.432,7);
+ }
+ const count=15;
+ for(let j=0;j<count;j++){
+  const keystone=j===7,r=keystone?.713:.664+.006*seed(904+j);
+  const a=j*PI/count+.004,b=(j+1)*PI/count-.004;
+  const profile=new T.Shape();
+  profile.moveTo(-.92-.51*cos(a),.81+.51*sin(a));
+  for(const [q,d] of [[a,r],[b,r],[b,.51],[(a+b)*.5,.51]])profile.lineTo(-.92-d*cos(q),.81+d*sin(q));
+  profile.closePath();
+  const depth=keystone?.44:.393+.014*seed(178+j);
+  merge(new T.ExtrudeGeometry(profile,{depth,bevelEnabled:false}).translate(0,0,-depth/2),1);
+ }
+ for(const x of [.308,1.392])for(let j=0;j<5;j++)box(x,1.267+.214*j,0,.104,.212,.37,1);
+ course(.254,1.446,1.111,.098,6,.41);
+ course(.254,1.446,2.284,.108,6,.389);
+ // Reversible street dressing. Both scenes use the same drilled openings.
+ for(const s of [-1,1]){
+   const slab=(x,y,z,w,h,d,k)=>box(x,y,s*z,w,h,d,k);
+   const cable=(path,r=.011)=>{
+    const pts=path.map(([x,y])=>V(x,y,.188*s));
+    const curve=new T.CurvePath();
+    let prev=pts[0];
+    for(let j=1;j<pts.length-1;j++){
+     const o=pts[j],a=o.clone().lerp(pts[j-1],min(.45,.051/o.distanceTo(pts[j-1]))),
+       b=o.clone().lerp(pts[j+1],min(.45,.051/o.distanceTo(pts[j+1])));
+     curve.add(new T.LineCurve3(prev,a));curve.add(new T.QuadraticBezierCurve3(a,o,b));prev=b;
+    }
+    curve.add(new T.LineCurve3(prev,pts.at(-1)));
+    merge(new T.TubeGeometry(curve,max(10,pts.length*6),r,7,false),2);
+   };
+   for(const n of [0,.037]){
+    cable([[-2.06,2.27+n],[-1.528+n,2.27+n],[-1.528+n,1.505+n],[-.237-n,1.505+n],[-.237-n,2.27+n],[.18,2.27+n]]);
+    cable([[-.41,1.505+n],[-.022+n,1.505+n],[-.022+n,.984+n],[1.47+n,.984+n],[1.47+n,1.18+n],[1.94,1.18+n]]);
+    cable([[1.966,1.27+n],[1.521+n,1.27+n],[1.521+n,2.081-n],[1.839+n,2.081-n],[1.839+n,2.263-n],[2.057,2.263-n]]);
+   }
+   cable([[-.021,1.105],[-.021,.03]],.015);
+   cable([[1.872,2.1],[1.872,1.425],[1.677,1.425],[1.677,1.894]]);
+   for(const [x,y] of [[-1.349,1.485],[-.126,1.426],[1.798,1.749]]){
+    slab(x,y,.198,.131,.175,.081,2);slab(x,y,.244,.111,.146,.015,10);
+    slab(x,y+.04,.254,.053,.021,.01,3);
+   }
+   for(const [x,y] of [[-1.51,1.811],[-.258,1.849],[.002,1.208],[1.54,1.729],[-.02,.42]])slab(x,y,.197,.094,.019,.032,3);
+   for(const [l,r,h,ht,grille] of [[-1.435,-.92,1.717,.442,false],[-.828,-.336,1.717,.442,false],[-.19,.171,1.683,.471,true],[1.533,1.959,.306,.748,true]]){
+    const w=r-l,c=(l+r)/2,m=h+ht/2;
+    slab(c,m,.165,w,ht,.018,8);
+    for(const x of [l,r,c])slab(x,m,.181,.023,ht,.048,2);
+    for(const y of [h,h+ht])slab(c,y,.189,w+.068,.059,.094,1);
+    slab(c,h+.032,.205,w+.087,.014,.105,7);
+    if(grille){
+     for(let j=1;j<8;j++)slab(l+j*w/8,m,.184,.011,ht-.043,.021,2);
+     for(let j=1;j<6;j++)slab(c,h+ht*j/6,.183,w,.012,.015,2);
+    }else for(let j=0;j<12;j++)
+     merge(new T.BoxGeometry(w-.026,.026,.025).rotateX(-s*.51).translate(c,h+.051+j*.031,s*.179),5);
+   }
+   // Rolled shop door beneath the upper aperture.
+   slab(.813,.45,.202,1.108,.9,.033,9);
+   for(const x of [.238,1.389]){
+    slab(x,.45,.214,.055,.90,.066,2);
+    for(const y of [.056,.786])slab(x,y,.225,.069,.084,.081,10);
+   }
+   slab(.813,.911,.207,1.236,.111,.12,2);
+   slab(.813,.967,.224,1.274,.026,.153,7);
+   slab(.813,.859,.21,1.145,.009,.04,6);
+   // Aged enamel placard on two offset brackets, rim stock and brass rivets.
+   const cx=-1.812,cy=1.321,w=.407,h=1.642;
+   for(const x of [cx-.111,cx+.111])slab(x,cy,.193,.039,h+.137,.058,2);
+   slab(cx,cy,.228,w,h,.062,4);
+   for(const side of [-1,1]){
+    slab(cx+side*(w*.5-.009),cy,.263,.021,h,.046,3);
+    slab(cx,cy+side*(h*.5-.009),.26,w+.026,.026,.063,3);
+    for(const y of [cy-.719,cy,cy+.719])merge(new T.SphereGeometry(.013,9,6).translate(cx+side*(w*.5-.009),y,.286*s),7);
+   }
+ }
+ return [P,N,K,UV].map(a=>new Float32Array(a));
+}
+const titanStreet=(()=>{
+ if(typeof document==='undefined'){
+   importScripts('../../vendor/three.r170.min.js');
+   const data=buildTitanStreet(THREE);
+   self.postMessage(data,data.map(a=>a.buffer));
+   self.close();
+   return;
+ }
+ const url=document.currentScript?.src;
+ let worker,ready,used=false;
+ return {
+   prepare(){
+     if(!url||worker||ready||used||typeof Worker==='undefined')return;
+     try{
+       worker=new Worker(url);
+       worker.onmessage=e=>{ready=e.data;worker=null};
+       worker.onerror=()=>{worker=null};
+     }catch{worker=null}
+   },
+   take(T){
+     used=true;
+     worker?.terminate();worker=null;
+     const arrays=ready||buildTitanStreet(T);
+     ready=null;
+     return arrays;
+   }
+ };
+})();

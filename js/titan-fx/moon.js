@@ -91,7 +91,15 @@ function section(j,relief){
    if(k*n){let a=idx-depth-2;face.push(a,idx-1,idx,a,idx,a+1)}
   }
  }
- return {position:new Float32Array(pos),normal:new Float32Array(norm),uv:new Float32Array(uv),
+ // 在生成端完成中心化，主线程直接绑定传来的数组。
+ const position=new Float32Array(pos),lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ for(let i=0;i<position.length;i++){
+   const k=i%3;
+   lo[k]=Math.min(lo[k],position[i]);hi[k]=Math.max(hi[k],position[i]);
+ }
+ const center=lo.map((v,k)=>(v+hi[k])*.5);
+ for(let i=0;i<position.length;i++)position[i]-=center[i%3];
+ return {position,center,normal:new Float32Array(norm),uv:new Float32Array(uv),
    vein:new Float32Array(flags),index:new Uint16Array(face)};
 }
 const relief=surface();
@@ -102,7 +110,7 @@ const titanMoonTerrain=(()=>{
  if(typeof document==='undefined'){
    self.onmessage=({data:compact})=>{
      const data=compact?buildTitanMoon(512,78,65):buildTitanMoon(1024,156,130);
-     const buffers=data.sections.flatMap(part=>Object.values(part).map(a=>a.buffer));
+     const buffers=data.sections.flatMap(part=>Object.values(part).filter(ArrayBuffer.isView).map(a=>a.buffer));
      self.postMessage(data,[data.field.buffer,data.raw.buffer,...buffers]);
      self.close();
    };
@@ -130,7 +138,7 @@ const titanMoonTerrain=(()=>{
  return {prepare,take};
 })();
 
-function titanMoon(THREE,scene,camera,{model:rig,skin,sample},makeStreams,shared){
+function* titanMoon(THREE,scene,camera,{model:rig,skin,sample},makeStreams,shared){
 const window={...shared};
 // 60 Hz. World-space bounds and the projected ruby are the original orbit trial's values.
 (function(root){
@@ -240,14 +248,11 @@ function surface(T){
  return {tex,sections,height:(x,y)=>field[floor((x*.47+.5)*W)+W*floor((y*.47+.5)*W)]};
 }
 function section(T,j,relief){
- const {index,...attributes}=relief.sections[j];
+ const {index,center,...attributes}=relief.sections[j];
  const geo=new T.BufferGeometry();
  for(const [name,data] of Object.entries(attributes))geo.setAttribute(name,new T.BufferAttribute(data,name==='uv'?2:3));
  geo.setIndex(new T.BufferAttribute(index,1));
- geo.computeBoundingBox();
- const center=geo.boundingBox.getCenter(new T.Vector3());
- geo.translate(-center.x,-center.y,-center.z);
- return {geo,center};
+ return {geo,center:new T.Vector3(...center)};
 }
 const terrainVert=`
  uniform mat4 localMesh;attribute vec3 vein;
@@ -1061,11 +1066,21 @@ root.makeAftermath=(T,scene)=>{
 };
 })(window);
 
-const handCache=takes.slice(0,2).map(t=>Array.from({length:159},(_,i)=>{
- sample(t.clip,450+3*i);
- return read(gemIds[0]).lerp(read(gemIds[1]),.5).lerp(read(gemIds[3]),.29);
-}));
-const skills=[window.makeMoon,window.makeLanding,window.makeAftermath].map(fn=>fn(THREE,scene,skin));
+const handCache=[];
+for(const t of takes.slice(0,2)){
+ const frames=[];
+ handCache.push(frames);
+ for(let i=0;i<159;i++){
+   sample(t.clip,450+3*i);
+   frames.push(read(gemIds[0]).lerp(read(gemIds[1]),.5).lerp(read(gemIds[3]),.29));
+   if(i%12===11)yield;
+ }
+}
+const skills=[];
+for(const build of [window.makeMoon,window.makeLanding,window.makeAftermath]){
+ skills.push(build(THREE,scene,skin));
+ yield;
+}
 return (move,player)=>{
  const {clip,frame}=move;
 

@@ -9,17 +9,26 @@ function prepareDualTimeline(){
  }
  return dualTimeline;
 }
-function createTitanDualFX(THREE,world,cam,{model,mixer,actions,skin},blade){
+function createTitanDualFX(THREE,world,cam,{model,mixer,actions,skin,glove},blade){
 const window={};
 'use strict';
 const T=THREE,V=T.Vector3,Q=T.Quaternion,M=T.Matrix4,PI=Math.PI,TAU=2*PI, sin=Math.sin,cos=Math.cos,exp=Math.exp,pow=Math.pow,abs=Math.abs;
 const vec=(x=0,y=0,z=0)=>new V(x,y,z),Y=vec(0,1,0),Z=vec(0,0,1),X=vec(1,0,0);
 const mix=(a,b,p)=>a+(b-a)*p,sat=x=>Math.max(0,Math.min(1,x)),ss=x=>x*x*(3-2*x),s=(a,b,x)=>ss(sat((x-a)/(b-a))),g=(x,w=1)=>exp(-(x*x)/(w*w)),fract=x=>x-Math.floor(x),rn=(x)=>fract(sin(15.475*x+23.213)*43847.54231);
+// 相同的加色碎片共用一次绘制。只提交可见实例，双面加色不需要排序两遍。
+function instances(parent,geometry,material,capacity,order){
+ const mesh=new T.InstancedMesh(geometry,material,capacity);
+ mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ mesh.renderOrder=order;mesh.frustumCulled=false;mesh.count=0;
+ if(material.blending===T.AdditiveBlending)material.forceSinglePass=true;
+ parent.add(mesh);
+ return mesh;
+}
 const cinema=!!window.FILM,W=1920,H=1080;
 const add=o=>{world.add(o);return o};
 function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c}
 const un=value=>({value});
-const U={gradeV:un(1),craterV:un(new T.Vector4()),impulseV:un(new T.Vector2()),tm:un(0),energy:un(0),flash:un(0),wave:un(-10),lift:un(0),pole:un(vec()),rightTip:un(vec()),leftTip:un(vec()),epic:un(vec()),throwLight:un(0),motion:un(0),violet:un(0),purple:un(0),phaseF:un(-1),axe:un(vec()),spaceMix:un(0)};
+const U={gradeV:un(1),craterV:un(new T.Vector4()),impulseV:un(new T.Vector2()),tm:glove.clockG,energy:un(0),flash:un(0),wave:un(-10),lift:un(0),pole:un(vec()),rightTip:un(vec()),leftTip:un(vec()),epic:un(vec()),throwLight:un(0),motion:un(0),violet:un(0),purple:un(0),phaseF:un(-1),axe:un(vec()),spaceMix:un(0)};
 const lamps=Array.from({length:5},()=>new T.PointLight());
 const lookup=k=>model.getObjectByName(k),grip=lookup('Blade'),head=lookup('Head'),hand=lookup('HandL');
 const placed=['FootL','FootR','ToeL','ToeR','Hips','Chest','Head'].map(lookup);
@@ -1993,7 +2002,7 @@ function strip(cap,frag,order=10){
  },
  flush(){
   if(n>=cap)throw Error('capacity '+order+' '+n);
-  geo.setDrawRange(0,Math.max(n-2,0)*3);pos.clearUpdateRanges();uv.clearUpdateRanges();pos.addUpdateRange(0,n*3);uv.addUpdateRange(0,n*4);pos.needsUpdate=uv.needsUpdate=true;mesh.visible=n>2;
+  geo.setDrawRange(0,Math.max(n-2,0)*3);titanUpload(pos,n);titanUpload(uv,n);mesh.visible=n>2;
  }};
 }
 const wires=strip(240000,`
@@ -2160,54 +2169,6 @@ function sparkBlade(m){
 }
 
 'use strict';
-// Values of P and B are drives. p and b are absolute intensities including the idle floor.
-const glove={gPower:un(0),gSpace:un(0),pulseP:un(0),pulseB:un(0),clockG:U.tm,dark:un(0)};
-function gloveSurface(mat){
- const key=mat.customProgramCacheKey();
- mat.customProgramCacheKey=()=>key+'|dual-gauntlet';
- const before=mat.onBeforeCompile;mat.onBeforeCompile=(h,...args)=>{before.call(mat,h,...args);
-  Object.assign(h.uniforms,glove);
-  h.vertexShader='varying vec3 bindG;\n'+h.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n bindG=position;');
-  h.fragmentShader='varying vec3 bindG;uniform float gPower,gSpace,pulseP,pulseB,clockG,dark;\n'+h.fragmentShader.replace('#include <emissivemap_fragment>',`
-  #include <emissivemap_fragment>
-  if(bindG.x>.199 && bindG.y>.44 && bindG.y<.758 && bindG.z>-.05){
-   vec3 vP=bindG-vec3(.330942,.548636,.112976);
-   vec3 vS=bindG-vec3(.332209,.537220,.081377);
-   float rP=length(vP),rS=length(vS);
-   float cold=min(min(length(bindG-vec3(.310884,.560677,.143165)),length(bindG-vec3(.324633,.581865,.094574))),min(length(bindG-vec3(.301906,.720366,.023075)),length(bindG-vec3(.272593,.715525,.06424))));
-   float passG=smoothstep(.009,.016,cold);
-   diffuseColor.rgb*=mix(1.,mix(.24,1.,passG),dark);
-   vec3 purpleGem=vec3(.563,.005,2.73),blueGem=vec3(.002,.507,2.53);
-   vec3 lightG=vec3(0.);
-   for(int ii=0;ii<2;ii++){
-     bool purpleG=ii==0;
-     vec3 d=(purpleG?vP:vS)*119.;
-     float h=length(d),az=atan(d.y+.00001,d.z),rate=clockG*(purpleG?2.4:-2.9);
-     float intensity=purpleG?gPower:gSpace;
-     vec3 hue=purpleG?purpleGem:blueGem;
-     float lines=pow(max(0.,cos(h*20.+sin(az*3.+rate)*1.4+rate*2.)),6.);
-     float facet=.76+.23*sin(az*6.+.7*rate+h*3.);
-     vec3 u=abs(fract(d*4.+vec3(.0,rate*.072,.0))-.5);
-     float stars=exp(-dot(u,u)*92.);
-     float glowG=(1.-smoothstep(.56,1.21,h))*(facet+lines*.31);
-     lightG+=intensity*(hue*(glowG*1.97+.37*exp(-h*h*.43))+(hue+vec3(1.5,1.15,1.89))*(1.27*exp(-h*h*5.8)+stars*glowG*3.4));
-   }
-   float stripY=bindG.y-.548;
-   float along=(bindG.z-.097+stripY*.235)+.008*clamp((stripY-.027)*132.,0.,1.);
-   float plating=smoothstep(.245,.286,bindG.x)*smoothstep(.457,.505,bindG.y)*(1.-smoothstep(.696,.74,bindG.y))*(1.-smoothstep(.043,.065,abs(along)));
-   for(int k=0;k<2;k++){
-     float side=k==0?1.:-1.;
-     float line=along*side-.0158-.011*smoothstep(.025,.039,stripY)-.006*smoothstep(.06,.071,stripY);
-     float q=min(abs(line),abs(line+.0051));
-     float engrave=1.-smoothstep(.00017,.00098,q);
-     float lightPulse=pow(.5+.5*sin(abs(stripY)*73.-clockG*8.+side*2.),4.);
-     lightG+=plating*(k==0?pulseP*purpleGem:pulseB*blueGem)*((.24+lightPulse*1.24)*engrave+.16*exp(-abs(line)*145.));
-   }
-   totalEmissiveRadiance+=passG*lightG;
-  }
-  `);
- };
-}
 function basis(axis){
  const u=vec().crossVectors(axis,abs(axis.y)>.91?X:Y).normalize(),v=vec().crossVectors(axis,u).normalize();return [u,v];
 }
@@ -2896,8 +2857,8 @@ window.createSiegeFX=function(T,scene,model,timing,{viewer=false}={}){
     for(let i=0;i<6;i++)circle(c,.086+.7*S(delta,0,18)*(.7+.43*seed(i+6)),f,power*.86,i*1.93,.04+i*.21,.023,i%2===0?ice:amethyst,1.89,29);
    }
    filaments.visible=!!nLines;lines.instanceCount=nLines;
-   for(const attr of [start,end,colour])attr.needsUpdate=true;
-   chips.count=chipsN;chips.visible=!!chipsN;chips.instanceMatrix.needsUpdate=true;
+   for(const attr of [start,end,colour])titanUpload(attr,nLines);
+   chips.count=chipsN;chips.visible=!!chipsN;titanUpload(chips.instanceMatrix,chipsN);
  }
  function hide(){root.visible=wall.visible=burst.visible=false;wallLight.intensity=0}
  function update(tag,f){
@@ -3727,14 +3688,14 @@ window.createQuakeFX=function(T,scene,model,timing,{viewer=false}={}){
    }`),5);
    ring.rotation.x=-pi/2;ring.rotation.order='YXZ';
    const drop=mesh(root,new T.RingGeometry(.96,1,76),direct(0xd09aff),10);drop.rotation.x=-pi/2;
-   const material=direct(0xe1aaff),bits=Array.from({length:32},(_,i)=>{
-    const o=mesh(root,cube,material,13);
-    return {o,angle:(i+random())/32,alt:random()*1.32-.31,w:.42+random()*.56};
+   const material=direct(0xe1aaff),batch=instances(root,cube,material,32,13),o=new T.Object3D();
+   const bits=Array.from({length:32},(_,i)=>{
+    return {angle:(i+random())/32,alt:random()*1.32-.31,w:.42+random()*.56};
    });
    return (src,age,angle,half,speed,life)=>{
     const active=age>=0&&age<life;
     sheet.visible=active;
-    if(!active){ring.visible=drop.visible=false;for(const {o} of bits)o.visible=false;return}
+    if(!active){ring.visible=drop.visible=batch.visible=false;return}
     const radius=Math.max(.0012,age*speed),heat=(1-S(age,life*.74,life));
     sheet.position.copy(src);sheet.scale.setScalar(radius);sheet.rotation.y=angle;
     set(sheet,{power:heat,t:age,span:half,horizon:-src.y/radius});
@@ -3746,15 +3707,19 @@ window.createQuakeFX=function(T,scene,model,timing,{viewer=false}={}){
     }
     drop.visible=false;
     material.opacity=heat*S(age,1,9)*.65;
-    for(const {o,angle:t,alt,w} of bits){
+    batch.count=0;
+    for(const {angle:t,alt,w} of bits){
       const a=angle+half+t*(tau-2*half);
       const b=alt+Math.sin(.125*age+a)*.037;
       const v=V(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b));
       o.position.copy(src).addScaledVector(v,radius*(.98+w*.026));
-      o.visible=o.position.y>.028;
+      if(o.position.y<=.028)continue;
       o.quaternion.setFromUnitVectors(V(0,0,1),v);
-      o.scale.set(.005,.005,.014+w*.028)
+      o.scale.set(.005,.005,.014+w*.028);
+      o.updateMatrix();batch.setMatrixAt(batch.count++,o.matrix);
     }
+    batch.visible=batch.count>0;
+    if(batch.visible)titanUpload(batch.instanceMatrix,batch.count);
    }
  }
  const pulses=[wave(0),wave(1),wave(2)];
@@ -4054,7 +4019,7 @@ window.makeFoldFX=function({T,scene,model,timing}){
    const spill=plane(root,splash,{intensity:0},8);spill.rotation.x=-PI/2;
    const rimLight=new T.PointLight(0x288bff,0,2.8,1.9);o.add(rimLight);
    const mat=free(0x50cfff,.8),low=free(0x257bff,.54);
-   const shards=Array.from({length:91},(_,i)=>mesh(o,unit,i%3?mat:low,23));
+   const bright=instances(o,unit,mat,60,23),dim=instances(o,unit,low,31,23),item=new T.Object3D();
    return (gate,f)=>{
      if(!gate||f<=gate.open||f>=gate.end){o.visible=false;spill.visible=false;return}
      o.visible=true;
@@ -4074,14 +4039,18 @@ window.makeFoldFX=function({T,scene,model,timing}){
      spill.position.set(P.x,.002,P.z);spill.visible=P.y<2.4;spill.scale.set(1.8,1.5,1);
      clock(spill,{intensity:level*(1.1+peak)/Math.max(P.y,1)});
      mat.opacity=clamp(.73*level+.35*peak);low.opacity=.57*level;
-     shards.forEach((item,i)=>{
+     bright.count=dim.count=0;
+     for(let i=0;i<91;i++){
        const r=seed(i+111),age=(seed(i+11)+f*(.019+.028*r))%1,m=Math.sin(age*PI);
        const t=TAU*seed(i)+f*(.021+r*.069)*(isExit?1:-1);
        const off=radius*(.97+(.1+.22*peak)*age+.09*(seed(i+23)-.5));
        item.position.set(Math.cos(t)*off,Math.sin(t)*off,(seed(i+3)-.5)*.09+age*.25*peak);
        item.rotation.set(0,peak*(seed(i)-.5),t+PI/2-r*.29);
        item.scale.set((.016+r*.068)*m,.0015+.002*seed(i+18),.0031);
-     });
+       const batch=i%3?bright:dim;
+       item.updateMatrix();batch.setMatrixAt(batch.count++,item.matrix);
+     }
+     bright.instanceMatrix.needsUpdate=dim.instanceMatrix.needsUpdate=true;
    };
  };
  const from=portal('Entry',false),to=portal('Exit',true);
@@ -4926,6 +4895,7 @@ window.createFinaleFX=function(T,scene,model,timing,{viewer=false}={}){
   let o=list[list.cursor++];
   if(!o){
    const material=new T.MeshBasicMaterial({color,side:2,toneMapped:false,blending:blend&&!viewer?2:1,transparent:true,depthWrite:false,map:bill?sparkle:null});
+   material.forceSinglePass=bill||material.blending===T.AdditiveBlending;
    if(bill)material.onBeforeCompile=s=>s.vertexShader=s.vertexShader.replace('#include <project_vertex>','vec4 mvPosition=modelViewMatrix*vec4(0.,0.,0.,1.);mvPosition.xy+=position.xy*length(modelMatrix[0].xyz);mvPosition.z+=.001;gl_Position=projectionMatrix*mvPosition;');
    o=new T.Mesh(geometry,material);o.frustumCulled=false;parent.add(o);list.push(o)
   }
@@ -4933,10 +4903,33 @@ window.createFinaleFX=function(T,scene,model,timing,{viewer=false}={}){
   return o
  }
  const flash=(p,r,c,a,parent=guide)=>{if(a>.001){let o=use(parent,'glint',disc,c,a,true,17,true);o.position.copy(p);o.scale.setScalar(r)}};
+ // 每条电弧仍用八面柱和独立 RGBA。分组按需扩展，普通透明路线仍单独排序。
+ const rays=new Map(),transform=new T.Object3D(),rayColor=new T.Color();
+ function rayBatch(parent){
+  const size=128;
+  let list=rays.get(parent);
+  if(!list){list=[];rays.set(parent,list)}
+  let batch=list.find(o=>o.count<size);
+  if(!batch){
+   const geo=shaft.clone();
+   geo.setAttribute('color',new T.InstancedBufferAttribute(new Float32Array(size*4),4).setUsage(T.DynamicDrawUsage));
+   batch=instances(parent,geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,
+    transparent:true,toneMapped:false,depthWrite:false,blending:T.AdditiveBlending}),size,11);
+   list.push(batch);
+  }
+  return batch;
+ }
  function beam(p,q,r,c,a,parent=guide,blend=true){
   if(a<.001||r<1e-6)return;
   const dir=q.clone().sub(p),len=dir.length();if(len<.00001)return;
-  const o=use(parent,'ray',shaft,c,a,blend,11);o.position.copy(p).lerp(q,.5);o.scale.set(r,len,r);o.quaternion.setFromUnitVectors(Y,dir.normalize())
+  const batch=blend&&!viewer?rayBatch(parent):null;
+  const o=batch?transform:use(parent,'ray',shaft,c,a,blend,11);
+  o.position.copy(p).lerp(q,.5);o.scale.set(r,len,r);o.quaternion.setFromUnitVectors(Y,dir.normalize());
+  if(batch){
+   rayColor.setHex(c);o.updateMatrix();
+   batch.geometry.attributes.color.setXYZW(batch.count,rayColor.r,rayColor.g,rayColor.b,Math.min(1,a));
+   batch.setMatrixAt(batch.count++,o.matrix);
+  }
  }
  function bloom(p,r,c,a,parent=guide){
   if(a<.001)return;
@@ -5007,6 +5000,12 @@ window.createFinaleFX=function(T,scene,model,timing,{viewer=false}={}){
    beam(at(Math.max(0,t-.145)),at(t),.0033*rad,i%4===1?hot:c,a*.97)
   }
  }
+ // 四个固定方向的瞄准点共用一张贴图、一个程序和一次绘制。
+ const pins=T.mergeGeometries([[1,0],[0,1],[-1,0],[0,-1]].map(([x,y])=>
+   disc.clone().scale(.23,.23,1).translate(x*.91,y*.91,0)));
+ use(reticle,'pin',pins,cream,0,false,29,true);
+ use(reticle,'glint',disc,gold,0,true,17,true);
+ rayBatch(guide);
  function actor(p,d,f,id){
   let a=wave(f,-1,10,d.end-12,d.end),h=path.hitTime(d,id),hit=h!==null&&f>=h?1-S(f,h+6,h+21):0;
   let c=hit>.3?0xff7043:gold;
@@ -5014,17 +5013,8 @@ window.createFinaleFX=function(T,scene,model,timing,{viewer=false}={}){
   bloom(p,.032,cream,a,reticle);flash(p,.29,c,.8*a,reticle);
   if(a>.01){
    const n=use(reticle,'marker',disc,c,a*.91,false,28,true);n.position.copy(p);n.scale.setScalar(.178);n.material.depthTest=false;
-   for(let i=0;i<4;i++){
-    const ang=pi/2*i;
-    const h=use(reticle,'pin',disc,cream,a*.941,false,29,true);
-    h.position.copy(p);h.scale.setScalar(.152);h.material.depthTest=false;
-    if(!h.userData.pinned){
-      h.userData.pinned=true;
-      let m=h.material,dx=Math.cos(ang).toFixed(3),dy=Math.sin(ang).toFixed(3);
-      m.onBeforeCompile=s=>s.vertexShader=s.vertexShader.replace('#include <project_vertex>','vec4 mvPosition=modelViewMatrix*vec4(0.,0.,0.,1.);mvPosition.xy+=(position.xy*.23+vec2('+dx+','+dy+')*.91)*length(modelMatrix[0].xyz);gl_Position=projectionMatrix*mvPosition;');
-      m.customProgramCacheKey=()=>'player-'+i;
-    }
-   }
+   const h=use(reticle,'pin',pins,cream,a*.941,false,29,true);
+   h.position.copy(p);h.scale.setScalar(.152);h.material.depthTest=false;
   }
   rim(V(p.x,.008,p.z),Y,.159,c,.79*a,.046,reticle,true);
   beam(V(p.x,.006,p.z),V(p.x,p.y-.106,p.z),.0026,c,a*.54,reticle,false);
@@ -5357,6 +5347,7 @@ function verdictFx(d,f,id){
  function update(name,f,{id,detail=false}={}){
    const d=lookup[name]||timing.branches[name];if(!d)return hide();
    hideBlade(false);root.visible=true;reticle.visible=guide.visible=!detail;
+   for(const list of rays.values())for(const batch of list)batch.count=0;
    for(const list of pool.values()){list.cursor=0;for(const o of list)o.visible=false}
    for(const o of gates)o.visible=false;gates.cursor=0;
    const route=path.choose(d,id);id=route.id;f=Math.min(d.end,Math.max(0,f));
@@ -5365,6 +5356,13 @@ function verdictFx(d,f,id){
    if(d.group===8)relayFx(d,f,id);
    if(d.group===9)pincerFx(d,f,id);
    if(d.group===10)verdictFx(d,f,id);
+   for(const list of rays.values())for(const batch of list){
+     batch.visible=batch.count>0;
+     if(batch.visible){
+       titanUpload(batch.instanceMatrix,batch.count);
+       titanUpload(batch.geometry.attributes.color,batch.count);
+     }
+   }
    return path.prompt(timing,d,f,id)
  }
  hide();
@@ -6204,10 +6202,13 @@ function renderExtended(i,j,enabled){
 // One timeline, shared by real-time scrubbing and the movie. All distances in rig coordinates.
 let siegeFX, riftGround, riftSky, rims;
 const skyRise=2.64845, poses=[];
-function setupCombat(){
+function* setupCombat(){
  siegeFX=window.createSiegeFX(T,world,model,window.SiegeTiming);
+ yield;
  riftGround=window.TitanRiftFX({THREE:T,scene:world,model});
+ yield;
  riftSky=window.TitanAirRiftFX({THREE:T,scene:world,model});
+ yield;
  const data=new Uint8Array(256*256*4);
  // 这是平铺的随机噪声，不必为每个通道求一次三角函数。
  let seed=422;
@@ -6585,10 +6586,10 @@ function makeAftermath(){
  }
  function flush(){
    rubble.count=n;blob.count=sh;fogG.instanceCount=fog;
-   for(const o of [rubble,blob]){o.visible=!!o.count;o.instanceMatrix.needsUpdate=true}
-   if(n)rubble.instanceColor.needsUpdate=true;
+   for(const o of [rubble,blob]){o.visible=!!o.count;titanUpload(o.instanceMatrix,o.count)}
+   if(n)titanUpload(rubble.instanceColor,n);
    mist.visible=!!fog;
-   if(fog)puffs.needsUpdate=params.needsUpdate=true;
+   titanUpload(puffs,fog);titanUpload(params,fog);
  }
  return {start,flush,hide(){root.visible=false},draw,dart,dust,stamp,crater,floaters,shock};
 }
@@ -6849,6 +6850,7 @@ function makeAftermath(){
      flare(q,.11*(1-k),.005,1.08*(1-k)**1.4,j%2===0?16:6,vec(sin(a),0,cos(a)));
    }
  }
+ window.prepareDetonation=()=>{if(!root){build();root.visible=false}};
  window.hideDetonationV2=()=>{if(root)root.visible=false};
  window.detonationV2=(m,kit)=>{
    if(!root)build();
@@ -6857,7 +6859,7 @@ function makeAftermath(){
    else if(m.num===6)burst(m);
    else if(m.num===9)seal(m);
    fog.visible=count>0;fog.geometry.instanceCount=count;
-   if(count)attrib.forEach(a=>a.needsUpdate=true);
+   for(const a of attrib)titanUpload(a,count);
  };
 })();
 
@@ -6889,7 +6891,7 @@ function crystalBatch(){
     if(alpha<.003)return;
     for(const p of [a,b,c]){xyz.setXYZ(n,p.x,p.y,p.z);rgba.setXYZW(n++,color[0],color[1],color[2],alpha)}
   },
-  draw(){if(n>xyz.count)throw Error('crystal overflow');obj.visible=n>0;if(n){geo.setDrawRange(0,n);xyz.needsUpdate=rgba.needsUpdate=true}}
+  draw(){if(n>xyz.count)throw Error('crystal overflow');obj.visible=n>0;if(n){geo.setDrawRange(0,n);titanUpload(xyz,n);titanUpload(rgba,n)}}
  };
 }
 function shard(p,axis,phase,size,en,hot=false){
@@ -7137,7 +7139,7 @@ window.cascadeV2=function(m,kit){
       mesh.setMatrixAt(count,m.compose(origin.set(x,y,z),q,scale.set(w,h,d)));
       mesh.setColorAt(count++,color.setHex(c).multiplyScalar(brightness));
     },
-    flush(){mesh.count=count;mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true}
+    flush(){mesh.count=count;titanUpload(mesh.instanceMatrix,count);if(count)titanUpload(mesh.instanceColor,count)}
    };
  }
  function smokePlane(parent){
@@ -7716,7 +7718,27 @@ function revision(m,aim){
 }
 
 
-setupCombat();gloveSurface(skin.material);skin.material.needsUpdate=true;
+const startup=setupCombat();
+function* prepare(){
+ while(!rims){
+   startup.next();
+   yield {root:world};
+ }
+ if(!fallout)beginRevision(false);
+ yield {root:world};
+ for(let n=3;n<=7;n++){
+   yield {index:n-1};
+   phaseEffect(n);
+   yield {root:world};
+   if(n===3){
+     window.prepareDetonation();
+     yield {root:world};
+   }
+ }
+ yield {index:9};
+ yield {root:window.cityV2()};
+}
+
 blade.children.filter(o=>o.isMesh&&!o.userData.conductor).forEach(electrify);
 const routes=new Map(clips.map((c,i)=>[c.clip,i]));
 // The individual rift clips are contiguous slices of the combined takes.
@@ -7726,7 +7748,8 @@ for(const [key,i,f] of [
  ['AirRift_Load',8,27],['AirRift_Slash',8,54],['AirRift_Dive',8,64],['AirRift_Over',9,64],
  ['AirRift_Land',8,96],['AirRift_Rise',8,119]
 ])routes.set('P2_02_'+key,[i,f]);
-return {flow,glove,update(s){
+return {flow,glove,prepare,update(s){
+ while(!rims)startup.next();
  const route=routes.get(s.clip);
  const [i,offset]=Array.isArray(route)?route:[route,0];
  if(i==null)return {};
@@ -7734,4 +7757,57 @@ return {flow,glove,update(s){
  riftGround.bot.visible=riftSky.bot.visible=false;
  return result;
 }};
+}
+
+// Values of P and B are drives. p and b are absolute intensities including the idle floor.
+function titanDualSurface(mat){
+const un=value=>({value});
+const glove={gPower:un(0),gSpace:un(0),pulseP:un(0),pulseB:un(0),clockG:un(0),dark:un(0)};
+
+ const key=mat.customProgramCacheKey();
+ mat.customProgramCacheKey=()=>key+'|dual-gauntlet';
+ const before=mat.onBeforeCompile;mat.onBeforeCompile=(h,...args)=>{before.call(mat,h,...args);
+  Object.assign(h.uniforms,glove);
+  h.vertexShader='varying vec3 bindG;\n'+h.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n bindG=position;');
+  h.fragmentShader='varying vec3 bindG;uniform float gPower,gSpace,pulseP,pulseB,clockG,dark;\n'+h.fragmentShader.replace('#include <emissivemap_fragment>',`
+  #include <emissivemap_fragment>
+  if(dark>0. && bindG.x>.199 && bindG.y>.44 && bindG.y<.758 && bindG.z>-.05){
+   vec3 vP=bindG-vec3(.330942,.548636,.112976);
+   vec3 vS=bindG-vec3(.332209,.537220,.081377);
+   float rP=length(vP),rS=length(vS);
+   float cold=min(min(length(bindG-vec3(.310884,.560677,.143165)),length(bindG-vec3(.324633,.581865,.094574))),min(length(bindG-vec3(.301906,.720366,.023075)),length(bindG-vec3(.272593,.715525,.06424))));
+   float passG=smoothstep(.009,.016,cold);
+   diffuseColor.rgb*=mix(1.,mix(.24,1.,passG),dark);
+   vec3 purpleGem=vec3(.563,.005,2.73),blueGem=vec3(.002,.507,2.53);
+   vec3 lightG=vec3(0.);
+   for(int ii=0;ii<2;ii++){
+     bool purpleG=ii==0;
+     vec3 d=(purpleG?vP:vS)*119.;
+     float h=length(d),az=atan(d.y+.00001,d.z),rate=clockG*(purpleG?2.4:-2.9);
+     float intensity=purpleG?gPower:gSpace;
+     vec3 hue=purpleG?purpleGem:blueGem;
+     float lines=pow(max(0.,cos(h*20.+sin(az*3.+rate)*1.4+rate*2.)),6.);
+     float facet=.76+.23*sin(az*6.+.7*rate+h*3.);
+     vec3 u=abs(fract(d*4.+vec3(.0,rate*.072,.0))-.5);
+     float stars=exp(-dot(u,u)*92.);
+     float glowG=(1.-smoothstep(.56,1.21,h))*(facet+lines*.31);
+     lightG+=intensity*(hue*(glowG*1.97+.37*exp(-h*h*.43))+(hue+vec3(1.5,1.15,1.89))*(1.27*exp(-h*h*5.8)+stars*glowG*3.4));
+   }
+   float stripY=bindG.y-.548;
+   float along=(bindG.z-.097+stripY*.235)+.008*clamp((stripY-.027)*132.,0.,1.);
+   float plating=smoothstep(.245,.286,bindG.x)*smoothstep(.457,.505,bindG.y)*(1.-smoothstep(.696,.74,bindG.y))*(1.-smoothstep(.043,.065,abs(along)));
+   for(int k=0;k<2;k++){
+     float side=k==0?1.:-1.;
+     float line=along*side-.0158-.011*smoothstep(.025,.039,stripY)-.006*smoothstep(.06,.071,stripY);
+     float q=min(abs(line),abs(line+.0051));
+     float engrave=1.-smoothstep(.00017,.00098,q);
+     float lightPulse=pow(.5+.5*sin(abs(stripY)*73.-clockG*8.+side*2.),4.);
+     lightG+=plating*(k==0?pulseP*purpleGem:pulseB*blueGem)*((.24+lightPulse*1.24)*engrave+.16*exp(-abs(line)*145.));
+   }
+   totalEmissiveRadiance+=passG*lightG;
+  }
+  `);
+ };
+ mat.needsUpdate=true;
+ return glove;
 }

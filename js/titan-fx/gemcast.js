@@ -1,5 +1,5 @@
 // Titan Clean 02 / JonnyMANSON, CC BY 4.0. Adapted for live play. See README.md.
-function titanGemCast(THREE,scene,camera,{model:rig,skin,sample},makeStreams,shared){
+function* titanGemCast(THREE,scene,camera,{model:rig,skin,sample},makeStreams,shared){
 const window={...shared};
 // Frame numbers in the source GLB, not in the sampled movie.
 window.takes = [
@@ -58,7 +58,11 @@ function pose(take,f){
  const center=hand.clone().add(V(...shift));
  return {rocks,norm,palm,elbow,chest,head,hip,hand,gem,hub,center};
 }
-const skills=[window.makeRefraction,window.makeSpirit].map(fn=>fn(THREE,scene,skin));
+const skills=[];
+for(const build of [window.makeRefraction,window.makeSpirit]){
+ skills.push(build(THREE,scene,skin));
+ yield;
+}
 return (move,player)=>{
  const {clip,frame}=move;
 
